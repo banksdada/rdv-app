@@ -51,7 +51,7 @@ Full status: `SECURITY.md`. Coolify-specific notes:
 - **Env:** set `APP_ENV=production` (compose does), `ADMIN_PATH` (obscure prefix),
   `ADMIN_TOTP_SECRET` (generate: `python3 -c "import pyotp; print(pyotp.random_base32())"` —
   needs pyotp from `requirements.txt`), `EMAIL_DELIVERABILITY_CHECK=true`.
-- **Error log page:** `<domain>/admin/errors` (or your `ADMIN_PATH` + `/errors` in the UI).
+- **Error log page:** `<domain>/admin/error-log` (UI page; API at your `ADMIN_PATH` + `/errors`).
   The UI proxies admin calls same-origin; `api` stays unexposed.
 - **Maintenance mode (admin token required):**
   `curl -X PATCH -H "Authorization: Bearer $ADMIN_API_TOKEN" -d '{"mode":"closed"}' https://<domain><ADMIN_PATH>/settings/maintenance`
@@ -72,7 +72,7 @@ Full status: `SECURITY.md`. Coolify-specific notes:
 - **Card payments (optional):** set `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`; add webhook
   endpoint `https://<domain>/api/stripe/webhook` for `checkout.session.completed`.
   Without keys the shop simply uses bank transfer (friendly 503 on the card button).
-- **Dashboards:** parents `/portal/child`, tutors `/portal/tutor`, errors `/admin/errors`.
+- **Dashboards:** parents `/portal/child`, tutors `/portal/tutor`, errors `/admin/error-log`.
 
 ## Moving your existing catalogue in (slice 9)
 

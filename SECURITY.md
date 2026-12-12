@@ -46,7 +46,7 @@ Limiters key on `X-Forwarded-For` when `TRUST_PROXY_HEADERS=true` (Coolify/Traef
 ## Item 5 detail — errors + uptime
 
 Every unhandled server error is saved to `error_logs` (method, path, status, user
-label, detail, trace) and readable at the admin errors page (`/admin/errors` in the
+label, detail, trace) and readable at the admin error-log page (`/admin/error-log` in the
 UI, or `GET {ADMIN_PATH}/errors`). Sentry can replace/add later: add SDK + DSN env,
 keep the DB log as fallback.
 
