@@ -13,7 +13,7 @@ planned slices 2–5. This file is the honest section-by-section position.
 | §2.4 Subjects + levels (KS2–A-Level, 11+, BTEC) | **Partial** | Covered in homepage sections; no dedicated per-subject pages yet |
 | §2.5 Enquiry/registration (details, year group, subjects, model, availability, needs) | **Met form; partial follow-up** | All fields + validation + admin listing work. On-screen confirmation yes; email confirmation/follow-up **not yet sent** (mailer exists, unused until slice 5) |
 | §2.6 Testimonials + achievements | **Met** | Testimonials section ported |
-| §2.7 Bookshop (listings, basket, secure checkout, payments, orders) | **Partial** | Listings/pricing/basket ✅. Bank-transfer checkout live (order → bank details + reference → admin confirms payment). Card/Stripe = slice 7 remainder |
+| §2.7 Bookshop (listings, basket, secure checkout, payments, orders) | **Partial** | Listings/pricing/basket ✅. Bank-transfer checkout live + Stripe code-complete (env-guarded; needs RDV Stripe keys to activate) |
 | §3 Smart Learning Hub portal (dashboard, AI assistant, question bank, AI marking, My Progress, planner, flashcards) | **Partial — v1 in slice 2** | Portal live: identity, linked children, profile, lesson requests + Meet links, platform links, AI Study Assistant (slice 5, live-verified). Practice + progress (slice 4), AI assistant (5), AI marking + flashcards + planner (6, vision live-verified) all live |
 | §4 Existing platforms (Classroom/Meet/Wayground/Seneca/Quizlet/Whiteboard.fi) | **Partial** | Named in the showcase copy only. Central dashboard links, SSO/API/embed assessment = slice 2 |
 | §5 Homework: do NOT build a homework system | **Met** | Correctly absent — portal scope stays independent learning/AI/revision |

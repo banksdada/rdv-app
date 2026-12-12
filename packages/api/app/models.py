@@ -74,6 +74,7 @@ class Order(SQLModel, table=True):
     items: list = Field(default_factory=list, sa_column=Column(JSON))  # [{product_id,name,price_pence,qty}]
     total_pence: int = 0
     payment_method: str = "bank_transfer"  # bank_transfer | stripe (slice 7b)
+    stripe_session_id: str = ""
     status: str = Field(default="awaiting_payment", index=True)  # awaiting_payment | paid | fulfilled | cancelled
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
@@ -109,6 +110,7 @@ class Booking(SQLModel, table=True):
     meeting_link: str = ""
     status: str = Field(default="requested", index=True)  # requested | confirmed | completed | cancelled
     attendance: str = ""  # attended | late | absent
+    reminder_sent_at: datetime | None = None
     notes: str = ""
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)

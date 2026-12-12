@@ -275,6 +275,8 @@ export default function PortalPage() {
           ["/portal/flashcards", "Flashcards", "Active recall that reschedules itself."],
           ["/portal/planner", "Revision planner", "A dated plan to your exam, weak topics first."],
           ["/portal/marking", "Mark my answer", "Examiner-style feedback on a photo of your work."],
+          ["/portal/child", "Child overview (parents)", "Progress, lessons and markings for your child."],
+          ["/portal/tutor", "Tutor dashboard", "Confirm lessons, review AI marking, add questions."],
         ].map(([href, title, text]) => (
           <a key={href} href={href} className="rounded-[18px] border border-border bg-card p-6 transition-shadow hover:shadow-lg">
             <p className="font-heading text-lg">{title}</p>

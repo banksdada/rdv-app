@@ -2,7 +2,7 @@ import time
 import traceback
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, Depends, FastAPI, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, Header, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlmodel import Session, select
@@ -362,9 +362,8 @@ def submit_attempt(question_id: str, payload: AttemptIn, session: Session = Depe
     return {"correct": correct, "correct_answer": question.answer, "explanation": question.explanation}
 
 
-@app.get("/api/progress/me")
-def my_progress(session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> dict:
-    attempts = list(session.exec(select(Attempt).where(Attempt.user_id == user.id)).all())
+def _progress_for(session: Session, user_id: str) -> dict:
+    attempts = list(session.exec(select(Attempt).where(Attempt.user_id == user_id)).all())
     by_subject: dict[str, dict] = {}
     by_topic: dict[tuple[str, str], dict] = {}
     for a in attempts:
@@ -375,8 +374,6 @@ def my_progress(session: Session = Depends(get_session), user: User = Depends(ge
             row = store.setdefault(key, {"attempts": 0, "correct": 0})
             row["attempts"] += 1
             row["correct"] += 1 if a.correct else 0
-    def summarise(store):
-        return {str(k): {**v, "accuracy": round(v["correct"] / v["attempts"], 2) if v["attempts"] else 0} for k, v in store.items()}
     weak = [
         {"subject": s, "topic": t_, **v, "accuracy": round(v["correct"] / v["attempts"], 2)}
         for (s, t_), v in by_topic.items() if v["attempts"] >= 2
@@ -388,9 +385,50 @@ def my_progress(session: Session = Depends(get_session), user: User = Depends(ge
         "total_attempts": total,
         "correct": correct,
         "accuracy": round(correct / total, 2) if total else 0,
-        "by_subject": summarise(by_subject),
+        "by_subject": {str(k): {**v, "accuracy": round(v["correct"] / v["attempts"], 2) if v["attempts"] else 0} for k, v in by_subject.items()},
         "weak_topics": weak[:5],
     }
+
+
+@app.get("/api/progress/me")
+def my_progress(session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> dict:
+    return _progress_for(session, user.id)
+
+
+@app.get("/api/progress/{user_id}")
+def progress_for_user(user_id: str, session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> dict:
+    from fastapi import HTTPException
+
+    allowed = (
+        user.id == user_id
+        or user.role in ("tutor", "admin")
+        or (user.role == "parent" and user_id in _linked_student_ids(session, user.id))
+    )
+    if not allowed:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    return _progress_for(session, user_id)
+
+
+@app.get("/api/tutor/students")
+def tutor_students(session: Session = Depends(get_session), user: User = Depends(require_roles("tutor", "admin"))) -> list[dict]:
+    rows = []
+    for student in session.exec(select(User).where(User.role == "student").order_by(User.display_name)).all():
+        profile = session.get(StudentProfile, student.id)
+        rows.append({
+            "id": student.id, "name": student.display_name, "email": student.email,
+            "year_group": profile.year_group if profile else "",
+            "subjects": profile.subjects if profile else [],
+        })
+    return rows
+
+
+@app.post("/api/questions", response_model=QuestionOut, status_code=201)
+def tutor_create_question(payload: QuestionCreate, session: Session = Depends(get_session), user: User = Depends(require_roles("tutor", "admin"))) -> Question:
+    question = Question(**payload.model_dump())
+    session.add(question)
+    session.commit()
+    session.refresh(question)
+    return question
 
 
 # --- Slice 6: flashcards, planner, AI marking ----------------------------------
@@ -600,6 +638,119 @@ def review_marking(mark_id: str, payload: MarkReview, session: Session = Depends
     session.commit()
     session.refresh(mark)
     return mark
+
+
+# --- Slice 9-lite: lesson reminder emails (Coolify cron) ------------------------
+
+@app.post("/api/internal/reminders/run")
+def run_reminders(request: Request, x_cron_secret: str | None = Header(default=None, alias="X-Cron-Secret"), session: Session = Depends(get_session)) -> dict:
+    import hmac as _hmac
+    from datetime import timedelta
+
+    from fastapi import HTTPException
+
+    if not settings.cron_secret:
+        raise HTTPException(status_code=503, detail="Reminders are not configured")
+    if not x_cron_secret or not _hmac.compare_digest(x_cron_secret, settings.cron_secret):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    from .mailer import MailNotConfigured, SuppressedAddress, send_email
+
+    now = utcnow()
+    due = list(session.exec(
+        select(Booking).where(
+            Booking.status == "confirmed",
+            Booking.reminder_sent_at == None,  # noqa: E712
+            Booking.starts_at >= now,
+            Booking.starts_at <= now + timedelta(hours=2),
+        )
+    ).all())
+    sent, skipped = 0, []
+    for booking in due:
+        student = session.get(User, booking.student_id)
+        if not student or not student.email:
+            skipped.append({"booking_id": booking.id, "reason": "no student email"})
+            continue
+        when = booking.starts_at.strftime("%H:%M")
+        try:
+            send_email(
+                session, student.email,
+                f"Reminder: {booking.subject} lesson at {when}",
+                f"Hi {student.display_name.split(' ')[0]},\n\nYour {booking.subject} lesson starts at {when} today." + (f"\nJoin here: {booking.meeting_link}" if booking.meeting_link else "") + "\n\n— RDV Tutors",
+            )
+        except SuppressedAddress:
+            skipped.append({"booking_id": booking.id, "reason": "suppressed address"})
+            continue
+        except MailNotConfigured:
+            skipped.append({"booking_id": booking.id, "reason": "mail not configured"})
+            continue
+        booking.reminder_sent_at = utcnow()
+        session.add(booking)
+        session.commit()
+        sent += 1
+    return {"sent": sent, "skipped": skipped}
+
+
+# --- Slice 7 remainder: Stripe checkout (optional; bank transfer is the default)
+
+@app.post("/api/orders/{order_id}/checkout-session")
+def create_checkout_session(order_id: str, request: Request, session: Session = Depends(get_session)) -> dict:
+    import stripe
+    from fastapi import HTTPException
+
+    if not settings.stripe_secret_key:
+        raise HTTPException(status_code=503, detail="Card payments are being set up. Bank transfer is available at checkout.")
+    order = session.get(Order, order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    stripe.api_key = settings.stripe_secret_key
+    origin = request.headers.get("origin") or str(request.base_url).rstrip("/")
+    try:
+        checkout = stripe.checkout.Session.create(
+            mode="payment",
+            line_items=[{
+                "price_data": {
+                    "currency": "gbp",
+                    "product_data": {"name": f"RDV Tutors order {order.reference}"},
+                    "unit_amount": order.total_pence,
+                },
+                "quantity": 1,
+            }],
+            success_url=f"{origin}/shop?order=success",
+            cancel_url=f"{origin}/shop?order=cancelled",
+            metadata={"order_id": order.id},
+        )
+    except Exception:
+        raise HTTPException(status_code=502, detail="Card checkout unavailable right now. Bank transfer is available at checkout.")
+    order.payment_method = "stripe"
+    order.stripe_session_id = checkout.id
+    session.add(order)
+    session.commit()
+    return {"checkout_url": checkout.url, "session_id": checkout.id}
+
+
+@app.post("/api/stripe/webhook")
+async def stripe_webhook(request: Request, session: Session = Depends(get_session)) -> dict:
+    import stripe
+    from fastapi import HTTPException
+
+    if not settings.stripe_webhook_secret:
+        raise HTTPException(status_code=503, detail="Webhook not configured")
+    stripe.api_key = settings.stripe_secret_key
+    payload = await request.body()
+    try:
+        event = stripe.Webhook.construct_event(payload, request.headers.get("stripe-signature", ""), settings.stripe_webhook_secret)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid signature")
+    if event["type"] == "checkout.session.completed":
+        order_id = (event["data"]["object"].get("metadata") or {}).get("order_id")
+        order = session.get(Order, order_id) if order_id else None
+        if order and order.status == "awaiting_payment":
+            order.status = "paid"
+            order.payment_method = "stripe"
+            order.updated_at = utcnow()
+            session.add(order)
+            session.commit()
+    return {"received": True}
 
 
 # --- Orders: bank transfer now, Stripe later (slice 7) ----------------------

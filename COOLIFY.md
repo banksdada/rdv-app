@@ -63,6 +63,17 @@ Full status: `SECURITY.md`. Coolify-specific notes:
 - **Uptime:** Coolify Notifications + external monitor on `https://<domain>/health` and `/`
   (see SECURITY.md §Uptime).
 
+## Reminders, card payments, dashboards
+
+- **Lesson reminders (every 15 min):** set `CRON_SECRET` + SMTP env, then a Coolify
+  Scheduled Task (or cron elsewhere):
+  `curl -X POST -H "X-Cron-Secret: $CRON_SECRET" https://<domain>/api/internal/reminders/run`
+  Emails confirmed lessons starting within 2 hours, once per booking (bounce-suppressed addresses skipped).
+- **Card payments (optional):** set `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`; add webhook
+  endpoint `https://<domain>/api/stripe/webhook` for `checkout.session.completed`.
+  Without keys the shop simply uses bank transfer (friendly 503 on the card button).
+- **Dashboards:** parents `/portal/child`, tutors `/portal/tutor`, errors `/admin/errors`.
+
 ## Updates
 
 Push to `main` → redeploy the resource. Postgres data lives in the

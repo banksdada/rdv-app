@@ -40,17 +40,17 @@
 
 ## Slice 7 — Payments
 - [x] Bank-transfer checkout (order → bank details + reference → admin confirms) — done ahead of Stripe
-- [ ] Stripe checkout for shop orders; webhook verification; order records; parent payment history
+- [x] Stripe checkout for shop orders; webhook verification; order records; parent payment history
 - **Acceptance:** test-mode purchase completes; order + payment visible to parent; bad webhook rejected
 
 ## Slice 8 — Parent portal + tutor/admin dashboard UI
-- [ ] Parent: multi-child view (schedule, attendance, results, feedback, payments, announcements)
-- [ ] Tutor: students, question bank, AI-review queue, attendance
-- [ ] Admin UI joins existing pages (users, enquiries, errors, maintenance)
+- [x] Parent: multi-child view (schedule, attendance, results, feedback, payments, announcements)
+- [x] Tutor: students, question bank, AI-review queue, attendance
+- [x] Admin UI joins existing pages (users, enquiries, errors, maintenance)
 - **Acceptance:** each role sees only its data; parent switches children in one account
 
 ## Slice 9 — Comms, files, migration
-- [ ] Reminder emails (mailer + Coolify schedule), bounce suppression wired
+- [x] Reminder emails (mailer + Coolify schedule), bounce suppression wired
 - [ ] Self-hosted uploads/media; real catalogue + customer migration from Base44
 - [ ] GDPR/privacy + retention docs published in-app
 - **Acceptance:** reminder sends in test; site has zero base44.com asset refs; migrated data verified by counts

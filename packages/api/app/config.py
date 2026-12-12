@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     ai_vision_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"  # verified live; empty = reuse ai_model
     upload_dir: str = "uploads"
     max_upload_mb: int = 10
+    # Shared secret for the reminder scheduler (Coolify cron -> internal endpoint).
+    cron_secret: str = ""
+    # Stripe (optional; bank transfer works without it). Server-side only.
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 

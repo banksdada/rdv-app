@@ -16,6 +16,7 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [placed, setPlaced] = useState(null); // {order, payment_instructions}
+  const [cardProblem, setCardProblem] = useState("");
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   async function onSubmit(e) {
@@ -64,7 +65,26 @@ export default function CheckoutPage() {
           ) : (
             <p>{ins.note}</p>
           )}
-          <Link href="/shop" className="inline-block text-primary underline-offset-4 hover:underline">Continue shopping</Link>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/shop" className="inline-block text-primary underline-offset-4 hover:underline">Continue shopping</Link>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await fetch(`/api/orders/${order.id}/checkout-session`, { method: "POST" });
+                  const data = await res.json().catch(() => ({}));
+                  if (!res.ok) throw new Error(data.detail || "Card payments are not available yet — bank transfer above still works.");
+                  window.location.href = data.checkout_url;
+                } catch (err) {
+                  setCardProblem(err.message);
+                }
+              }}
+              className="text-primary underline-offset-4 hover:underline"
+            >
+              Prefer to pay by card instead?
+            </button>
+          </div>
+          {cardProblem && <p className="mt-3 text-sm text-destructive">{cardProblem}</p>}
         </div>
       </div>
     );
