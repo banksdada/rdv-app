@@ -1,0 +1,278 @@
+import time
+import traceback
+from contextlib import asynccontextmanager
+
+from fastapi import APIRouter, Depends, FastAPI, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlmodel import Session, select
+from starlette.middleware.base import BaseHTTPMiddleware
+
+from .config import settings
+from .db import engine, get_session, init_db
+from .models import ErrorLog, Product, SiteSetting, TasterRequest, utcnow
+from .schemas import (
+    ErrorLogOut,
+    MaintenanceUpdate,
+    ProductCreate,
+    ProductOut,
+    ProductUpdate,
+    TasterCreate,
+    TasterOut,
+    TasterStatusUpdate,
+)
+from .security import client_ip, limiter, require_admin
+from .seeds import seed_products
+
+MAINTENANCE_KEY = "maintenance_mode"
+_mode_cache: dict = {"mode": "off", "at": 0.0}
+
+
+def maintenance_mode(session: Session) -> str:
+    row = session.get(SiteSetting, MAINTENANCE_KEY)
+    return row.value if row and row.value in ("off", "closed", "readonly") else "off"
+
+
+def cached_maintenance_mode() -> str:
+    now = time.time()
+    if now - _mode_cache["at"] > 10:
+        with Session(engine) as session:
+            _mode_cache["mode"] = maintenance_mode(session)
+        _mode_cache["at"] = now
+    return _mode_cache["mode"]
+
+
+class MaintenanceMiddleware(BaseHTTPMiddleware):
+    """Item 8: closed = friendly 503 everywhere except health/admin;
+    readonly = public reads only. Admin prefix always passes."""
+
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        if path == "/health" or path.startswith(settings.admin_prefix) or path == "/api/maintenance":
+            return await call_next(request)
+        mode = cached_maintenance_mode()
+        if mode == "closed":
+            return JSONResponse({"error": "Site maintenance", "detail": "closed"}, status_code=503)
+        if mode == "readonly" and request.method != "GET":
+            return JSONResponse({"error": "Read-only", "detail": "readonly"}, status_code=503)
+        return await call_next(request)
+
+
+class PublicPostRateLimitMiddleware(BaseHTTPMiddleware):
+    """Item 1: per-IP rate limit + daily hard cap on public write endpoints."""
+
+    async def dispatch(self, request: Request, call_next):
+        if request.method == "POST" and request.url.path.startswith("/api/"):
+            from fastapi import HTTPException
+
+            try:
+                limiter.check_public_post(client_ip(request))
+            except HTTPException as exc:
+                return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+        return await call_next(request)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    if settings.seed_on_startup:
+        with Session(engine) as session:
+            seed_products(session)
+    yield
+
+
+production = settings.app_env == "production"
+app = FastAPI(
+    title="RDV Tutors API",
+    version="0.1.0",
+    lifespan=lifespan,
+    docs_url=None if production else "/docs",
+    redoc_url=None if production else "/redoc",
+    openapi_url=None if production else "/openapi.json",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["*"],
+)
+app.add_middleware(PublicPostRateLimitMiddleware)
+app.add_middleware(MaintenanceMiddleware)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Item 2+5: log server errors (url, user, trace); visitors see a generic 500."""
+    trace = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    user_label = "admin" if request.headers.get("authorization", "").startswith("Bearer ") else "anonymous"
+    with Session(engine) as session:
+        session.add(
+            ErrorLog(
+                method=request.method,
+                path=request.url.path,
+                status_code=500,
+                user_label=user_label,
+                detail=str(exc)[:500],
+                trace=trace[-8000:],
+            )
+        )
+        session.commit()
+    return JSONResponse({"error": "Internal server error"}, status_code=500)
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.get("/api/maintenance")
+def get_maintenance() -> dict:
+    return {"mode": cached_maintenance_mode()}
+
+
+# --- Public shop -----------------------------------------------------------
+
+@app.get("/api/products", response_model=list[ProductOut])
+def list_products(
+    active_only: bool = Query(default=True),
+    session: Session = Depends(get_session),
+) -> list[Product]:
+    stmt = select(Product).order_by(Product.sort_order, Product.name)
+    if active_only:
+        stmt = stmt.where(Product.active == True)  # noqa: E712
+    return list(session.exec(stmt).all())
+
+
+# --- Public enquiry intake -------------------------------------------------
+
+@app.post("/api/taster-requests", response_model=TasterOut, status_code=201)
+def create_taster_request(
+    payload: TasterCreate, request: Request, session: Session = Depends(get_session)
+) -> TasterRequest:
+    # Item 1: never email the same address twice within the dedupe window.
+    # Compared in Python: SQLite stores naive datetimes, Postgres aware ones.
+    from datetime import timedelta, timezone
+
+    latest = session.exec(
+        select(TasterRequest)
+        .where(TasterRequest.email == payload.email)
+        .order_by(TasterRequest.created_at.desc())
+    ).first()
+    if latest:
+        created = latest.created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        if utcnow() - created < timedelta(minutes=settings.enquiry_dedupe_minutes):
+            return JSONResponse(
+                {"detail": "We already have an enquiry from this email. Please wait a few minutes."},
+                status_code=429,
+            )
+    enquiry = TasterRequest(**payload.model_dump(), status="new")
+    session.add(enquiry)
+    session.commit()
+    session.refresh(enquiry)
+    return enquiry
+
+
+# --- Admin (env path + token + optional TOTP; slice 2 replaces with accounts)
+
+admin = APIRouter(prefix=settings.admin_prefix, dependencies=[Depends(require_admin)])
+
+
+@admin.get("/products", response_model=list[ProductOut])
+def admin_list_products(session: Session = Depends(get_session)) -> list[Product]:
+    return list(session.exec(select(Product).order_by(Product.sort_order, Product.name)).all())
+
+
+@admin.post("/products", response_model=ProductOut, status_code=201)
+def admin_create_product(payload: ProductCreate, session: Session = Depends(get_session)) -> Product:
+    product = Product(**payload.model_dump())
+    session.add(product)
+    session.commit()
+    session.refresh(product)
+    return product
+
+
+@admin.patch("/products/{product_id}", response_model=ProductOut)
+def admin_update_product(product_id: str, payload: ProductUpdate, session: Session = Depends(get_session)) -> Product:
+    product = session.get(Product, product_id)
+    if not product:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=404, detail="Product not found")
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(product, key, value)
+    product.updated_at = utcnow()
+    session.add(product)
+    session.commit()
+    session.refresh(product)
+    return product
+
+
+@admin.delete("/products/{product_id}", status_code=204)
+def admin_delete_product(product_id: str, session: Session = Depends(get_session)) -> None:
+    from fastapi import HTTPException
+
+    product = session.get(Product, product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    session.delete(product)
+    session.commit()
+
+
+@admin.get("/taster-requests", response_model=list[TasterOut])
+def admin_list_taster_requests(
+    status: str | None = Query(default=None),
+    session: Session = Depends(get_session),
+) -> list[TasterRequest]:
+    stmt = select(TasterRequest).order_by(TasterRequest.created_at.desc())
+    if status:
+        stmt = stmt.where(TasterRequest.status == status)
+    return list(session.exec(stmt).all())
+
+
+@admin.patch("/taster-requests/{request_id}", response_model=TasterOut)
+def admin_update_taster_status(
+    request_id: str, payload: TasterStatusUpdate, session: Session = Depends(get_session)
+) -> TasterRequest:
+    from fastapi import HTTPException
+
+    enquiry = session.get(TasterRequest, request_id)
+    if not enquiry:
+        raise HTTPException(status_code=404, detail="Taster request not found")
+    enquiry.status = payload.status
+    enquiry.updated_at = utcnow()
+    session.add(enquiry)
+    session.commit()
+    session.refresh(enquiry)
+    return enquiry
+
+
+@admin.get("/settings/maintenance")
+def admin_get_maintenance(session: Session = Depends(get_session)) -> dict:
+    return {"mode": maintenance_mode(session)}
+
+
+@admin.patch("/settings/maintenance")
+def admin_set_maintenance(payload: MaintenanceUpdate, session: Session = Depends(get_session)) -> dict:
+    row = session.get(SiteSetting, MAINTENANCE_KEY)
+    if row is None:
+        session.add(SiteSetting(key=MAINTENANCE_KEY, value=payload.mode))
+    else:
+        row.value = payload.mode
+        row.updated_at = utcnow()
+        session.add(row)
+    session.commit()
+    _mode_cache.update(mode=payload.mode, at=0.0)  # expire cache now
+    return {"mode": payload.mode}
+
+
+@admin.get("/errors", response_model=list[ErrorLogOut])
+def admin_list_errors(
+    limit: int = Query(default=50, le=200),
+    session: Session = Depends(get_session),
+) -> list[ErrorLog]:
+    return list(session.exec(select(ErrorLog).order_by(ErrorLog.created_at.desc()).limit(limit)).all())
+
+
+app.include_router(admin)

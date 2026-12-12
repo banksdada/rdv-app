@@ -1,0 +1,65 @@
+# RDV Tutors — quick-stack rebuild (slice 1: public site + shop + enquiries)
+# Coolify: New Resource -> Docker Compose -> point at this repo/branch.
+# Give the `ui` service the domain (port 3000). api/db stay on the internal network.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-rdv}
+      POSTGRES_USER: ${POSTGRES_USER:-rdv}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env / Coolify env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Scheduled backups (scripts/backup.sh) run on this service: pg_dump here
+      # matches the server version. Schedule: Coolify -> db service -> Scheduled
+      # Tasks -> `0 2 * * *` -> `/scripts/backup.sh` with DATABASE_URL +
+      # BACKUP_REMOTE set (see COOLIFY.md).
+      - backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-rdv} -d $${POSTGRES_DB:-rdv}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    build:
+      context: ./packages/api
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-rdv}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-rdv}
+      APP_ENV: production
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:?set ADMIN_API_TOKEN in .env / Coolify env}
+      ADMIN_PATH: ${ADMIN_PATH:-/admin}
+      ADMIN_TOTP_SECRET: ${ADMIN_TOTP_SECRET:-}
+      EMAIL_DELIVERABILITY_CHECK: ${EMAIL_DELIVERABILITY_CHECK:-true}
+      SEED_ON_STARTUP: "true"
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  ui:
+    build:
+      context: ./packages/ui
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_ADMIN_PATH: ${ADMIN_PATH:-/admin}
+    environment:
+      # Server-side only: Next proxies /api/* to the api container over the
+      # internal network, so the browser always talks to the ui origin.
+      API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${UI_PORT:-3000}:3000"
+
+volumes:
+  pgdata:
+  backups:

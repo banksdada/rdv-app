@@ -1,0 +1,40 @@
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    database_url: str = "sqlite:///./rdv.db"
+    app_env: str = "development"  # set "production" on Coolify: disables docs/debug surfaces
+    # Guards the admin API until real auth (slice 2) replaces it. Empty = admin closed.
+    admin_api_token: str = ""
+    # Admin API prefix, read from env so the path is not discoverable from source.
+    admin_path: str = "/admin"
+    # Optional TOTP second factor for admin calls (pyotp secret). Set in production.
+    admin_totp_secret: str = ""
+    seed_on_startup: bool = False
+    cors_origins: str = "http://localhost:3000"
+    # Trust X-Forwarded-For (true behind Coolify/Traefik). Client IP drives rate limits.
+    trust_proxy_headers: bool = True
+    # Enquiry intake hardening (global_test.md item 1)
+    email_deliverability_check: bool = True
+    enquiry_dedupe_minutes: int = 10
+    public_post_per_minute_per_ip: int = 5
+    max_daily_public_posts: int = 1000
+    # Failed admin auth lockout (item 3)
+    admin_fail_max: int = 5
+    admin_fail_window_minutes: int = 15
+    # Outbound mail (item 7). Empty host = mail not configured; sends raise, never fake.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "admin@rdvtutors.co.uk"
+    smtp_tls: bool = True
+
+    model_config = {"env_file": ".env", "extra": "ignore"}
+
+    @property
+    def admin_prefix(self) -> str:
+        return "/" + self.admin_path.strip("/")
+
+
+settings = Settings()

@@ -1,0 +1,103 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Palette taken from the RDV Tutors logo: royal blue, teal ring, orange, pink. */
+    --background: 186 40% 98%;
+    --foreground: 222 47% 13%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 13%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 13%;
+    --primary: 221 72% 40%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 186 50% 94%;
+    --secondary-foreground: 222 47% 16%;
+    --muted: 188 30% 94%;
+    --muted-foreground: 215 16% 38%;
+    --accent: 28 96% 50%;
+    --accent-foreground: 0 0% 100%;
+    --brass-ink: 185 70% 30%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 186 30% 87%;
+    --input: 186 28% 84%;
+    --ring: 184 56% 45%;
+    --chart-1: 221 72% 40%;
+    --chart-2: 28 96% 52%;
+    --chart-3: 184 56% 45%;
+    --chart-4: 340 75% 55%;
+    --chart-5: 160 60% 48%;
+    --radius: 0.875rem;
+    --font-heading: "Hedvig Letters Serif", Georgia, "Times New Roman", serif;
+    --font-body: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-display: "Hedvig Letters Serif", Georgia, "Times New Roman", serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --sidebar-background: 222 65% 20%;
+    --sidebar-foreground: 186 30% 90%;
+    --sidebar-primary: 184 60% 55%;
+    --sidebar-primary-foreground: 222 65% 14%;
+    --sidebar-accent: 222 55% 28%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 222 50% 28%;
+    --sidebar-ring: 184 60% 55%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground font-body antialiased;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-heading;
+    letter-spacing: -0.012em;
+  }
+}
+
+@layer utilities {
+  .text-brass { color: hsl(var(--brass-ink)); }
+  .eyebrow {
+    @apply text-[11px] font-medium uppercase tracking-[0.22em];
+    color: hsl(var(--brass-ink));
+  }
+}
+
+/* ---------- Hero (designed component, restyled) ---------- */
+.hs5-inner { container: hs5 / inline-size; }
+.hs5-title { font-size: clamp(2.3rem, 1.4rem + 4cqi, 4.6rem); line-height: 1.08; }
+.hs5-gallery { height: min(40cqi, 520px); }
+.hs5-photo--2 { transform: translateY(clamp(0px, 8cqi - 40px, 72px)); }
+.hs5-photo-frame { height: calc(100% + clamp(40px, 9cqi, 130px)); }
+
+@keyframes hs5-rise {
+  from { opacity: 0; transform: translateY(1.4rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes hs5-rise-photo {
+  from { opacity: 0; transform: translateY(2.5rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes hs5-letter-wave {
+  0%, 18%, 100% { color: hsl(var(--foreground)); }
+  9% { color: hsl(var(--accent)); }
+}
+.hs5-rise { opacity: 0; animation: hs5-rise .8s cubic-bezier(.2,.7,.2,1) forwards; }
+.hs5-rise-photo { opacity: 0; animation: hs5-rise-photo .9s cubic-bezier(.2,.7,.2,1) forwards; }
+.hs5-letter { animation: hs5-letter-wave 5s linear infinite; animation-delay: calc(var(--hs5-i, 0) * 0.07s); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hs5-rise, .hs5-rise-photo { opacity: 1; animation: none; }
+  .hs5-letter { animation: none; }
+  html { scroll-behavior: auto; }
+}
