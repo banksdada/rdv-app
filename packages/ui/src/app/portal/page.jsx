@@ -277,6 +277,7 @@ export default function PortalPage() {
           ["/portal/marking", "Mark my answer", "Examiner-style feedback on a photo of your work."],
           ["/portal/child", "Child overview (parents)", "Progress, lessons and markings for your child."],
           ["/portal/tutor", "Tutor dashboard", "Confirm lessons, review AI marking, add questions."],
+          ["/help", "Help & guides", "Guides for parents, students, tutors and admins."],
         ].map(([href, title, text]) => (
           <a key={href} href={href} className="rounded-[18px] border border-border bg-card p-6 transition-shadow hover:shadow-lg">
             <p className="font-heading text-lg">{title}</p>

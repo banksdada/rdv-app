@@ -30,6 +30,7 @@ export default function SiteFooter() {
             <li><a href={CONTACT.phoneHref} className="flex items-center gap-2 hover:text-white"><Phone className="h-4 w-4" />{CONTACT.phone}</a></li>
             <li><a href={`mailto:${CONTACT.email}`} className="flex items-center gap-2 hover:text-white"><Mail className="h-4 w-4" />{CONTACT.email}</a></li>
             <li><Link href="/privacy" className="hover:text-white">Privacy notice</Link></li>
+            <li><Link href="/help" className="hover:text-white">Help &amp; guides</Link></li>
           </ul>
         </div>
       </div>
