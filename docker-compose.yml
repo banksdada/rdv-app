@@ -32,7 +32,8 @@ services:
       ADMIN_PATH: ${ADMIN_PATH:-/admin}
       ADMIN_TOTP_SECRET: ${ADMIN_TOTP_SECRET:-}
       EMAIL_DELIVERABILITY_CHECK: ${EMAIL_DELIVERABILITY_CHECK:-true}
-      SEED_ON_STARTUP: "true"
+      # Demo products only. Keep false in production (see COOLIFY.md go-live list).
+      SEED_ON_STARTUP: ${SEED_ON_STARTUP:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     depends_on:
       db:

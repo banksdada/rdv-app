@@ -24,7 +24,7 @@ def seed_products(session: Session) -> int:
     for row in SEED_PRODUCTS:
         if row["name"] in existing:
             continue
-        session.add(Product(**row))
+        session.add(Product(**row, is_seed=True))
         added += 1
     session.commit()
     return added

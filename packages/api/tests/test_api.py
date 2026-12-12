@@ -123,3 +123,22 @@ def test_admin_taster_status_flow():
     assert r.status_code == 200 and r.json()["status"] == "booked"
     r = client.patch(f"/admin/taster-requests/{rid}", headers=ADMIN, json={"status": "bogus"})
     assert r.status_code == 422
+
+
+def test_purge_demo_data_removes_only_seeds():
+    # A real product added by admin must survive the purge.
+    r = client.post(
+        "/admin/products",
+        headers=ADMIN,
+        json={"name": "Real Product Keep Me", "category": "Workbook", "price_pence": 700, "sort_order": 50},
+    )
+    assert r.status_code == 201
+    r = client.post("/admin/settings/purge-demo-data", headers=ADMIN)
+    assert r.status_code == 200
+    remaining = [p["name"] for p in client.get("/admin/products", headers=ADMIN).json()]
+    assert "Real Product Keep Me" in remaining
+    assert all("GCSE Maths Revision Guide" != name for name in remaining)
+    # Public shop: demo rows gone, real one visible.
+    public = [p["name"] for p in client.get("/api/products").json()]
+    assert "Real Product Keep Me" in public
+    assert "GCSE Maths Revision Guide" not in public

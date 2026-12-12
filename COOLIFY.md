@@ -35,6 +35,15 @@ Note: `/admin/*` is not rewritten by Next — call the API's public Coolify URL 
 expose one, or run admin calls from inside the `api` container / a Coolify terminal.
 Direct `curl https://<domain>/api/products` works through the Next rewrite.
 
+## Before go-live — demo data (simple checklist)
+
+1. Set `SEED_ON_STARTUP=false` (already the default). Demo products are never created in production.
+2. If demo products ever appear (you seeded for a look), remove them in one call:
+   `curl -X POST -H "Authorization: Bearer $ADMIN_API_TOKEN" https://<domain><ADMIN_PATH>/settings/purge-demo-data`
+   It deletes only rows flagged `is_seed` — real products are untouched.
+3. Add your real products with `POST <ADMIN_PATH>/products` (same header).
+4. Set strong `POSTGRES_PASSWORD`, `ADMIN_API_TOKEN`, a secret `ADMIN_PATH`, and `ADMIN_TOTP_SECRET`.
+
 ## Security & operations (global_test.md)
 
 Full status: `SECURITY.md`. Coolify-specific notes:

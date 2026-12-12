@@ -267,6 +267,16 @@ def admin_set_maintenance(payload: MaintenanceUpdate, session: Session = Depends
     return {"mode": payload.mode}
 
 
+@admin.post("/settings/purge-demo-data")
+def admin_purge_demo_data(session: Session = Depends(get_session)) -> dict:
+    """Remove every demo/seed product. Real products are never touched."""
+    rows = list(session.exec(select(Product).where(Product.is_seed == True)).all())  # noqa: E712
+    for row in rows:
+        session.delete(row)
+    session.commit()
+    return {"deleted_seed_products": len(rows)}
+
+
 @admin.get("/errors", response_model=list[ErrorLogOut])
 def admin_list_errors(
     limit: int = Query(default=50, le=200),
