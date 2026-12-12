@@ -3,11 +3,10 @@
 import * as React from "react";
 
 /**
- * Slice-1 stand-in for the old Wix/Base44 resizing Image.
+ * Plain image component (slice-1 stand-in for platform resizing helpers).
  * Plain <img> passthrough: accepts the old props (fittingType, focalPoint*,
  * originWidth/Height, quality) and ignores the platform-specific ones.
- * Media currently stays hosted on media.base44.com; self-hosting the assets
- * is a later slice, at which point this can become next/image.
+ * Media is self-hosted in public/media; this can become next/image later.
  */
 const Image = React.forwardRef(
   (

@@ -63,7 +63,7 @@ keep the DB log as fallback.
 | Service | Used for | When it's down / out of credit, visitors see | Alert |
 |---|---|---|---|
 | PostgreSQL (compose `db`) | all data | API 500s → UI error page; home page still renders (static shell) | Compose healthcheck fails → Coolify notification; errors land in `error_logs` |
-| `media.base44.com` / `base44.app` media | hero video + images (until slice 5 self-hosts) | broken/blank images, layout intact | none automatic — migrate assets in slice 5 |
+| Self-hosted media + fonts (`public/media`, `public/fonts`) | hero video, images, typefaces | served with the ui container; no external asset dependency | covered by ui healthchecks |
 | Google Fonts | Hedvig/Inter typefaces | fallback serif/sans, no breakage | none needed |
 | DNS (deliverability check) | MX/A lookup on enquiry emails | if DNS is down, check fails closed → valid enquiries may 422; set `EMAIL_DELIVERABILITY_CHECK=false` as emergency valve | enquiry errors visible in admin list gaps; watch `error_logs` |
 | SMTP (not yet sending) | future reminders | `MailNotConfigured` raised, never silently dropped | mailtest CLI + slice-5 alerting |
@@ -131,8 +131,7 @@ this survey — your call per row.**
 - **Deliverability check fails closed on DNS outage** — availability vs spam trade-off
   already noted; also MX lookups themselves can be slow. *Recommendation:* cache +
   short DNS timeout in slice 2.
-- **Hotlinked Base44 media** — third party can alter/remove assets under the site.
-  *Recommendation:* self-host in slice 5 (already planned).
+- ~~Hotlinked third-party media~~ — resolved: all media/fonts self-hosted (slice 9).
 - **No CAPTCHA on enquiry form.** Rate limit + dedupe blunt bots, not targeted spam.
   *Recommendation:* Turnstile/hCaptcha on the form in slice 2.
 

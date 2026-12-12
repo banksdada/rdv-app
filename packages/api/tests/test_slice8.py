@@ -141,3 +141,16 @@ def test_stripe_checkout_and_webhook(monkeypatch):
     with Session(engine) as s:
         order = s.get(Order, oid)
         assert order.status == "paid" and order.payment_method == "stripe"
+
+
+def test_bulk_product_import_skips_duplicates():
+    rows = [
+        {"name": "Imported Guide A", "category": "Revision guide", "price_pence": 1111},
+        {"name": "Imported Guide A", "category": "Revision guide", "price_pence": 2222},
+        {"name": "Imported Guide B", "category": "Workbook", "price_pence": 3333},
+    ]
+    r = client.post("/admin/products/import", headers={**ADMIN, **ip(11)}, json={"products": rows})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"created": 2, "skipped": 1}
+    names = [p["name"] for p in client.get("/admin/products", headers={**ADMIN, **ip(11)}).json()]
+    assert "Imported Guide A" in names and "Imported Guide B" in names

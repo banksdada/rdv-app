@@ -74,6 +74,22 @@ Full status: `SECURITY.md`. Coolify-specific notes:
   Without keys the shop simply uses bank transfer (friendly 503 on the card button).
 - **Dashboards:** parents `/portal/child`, tutors `/portal/tutor`, errors `/admin/errors`.
 
+## Moving your existing catalogue in (slice 9)
+
+All media and fonts are self-hosted (`packages/ui/public/media/`, `packages/ui/public/fonts/`) — the site makes no asset requests to any previous platform.
+
+Catalogue: export the Product list from your previous platform (data view / CSV export),
+convert `price` (pounds) to `price_pence`, then import in one call:
+
+```bash
+curl -X POST -H "Authorization: Bearer $ADMIN_API_TOKEN" -H "Content-Type: application/json" \
+  https://<domain><ADMIN_PATH>/products/import \
+  -d '{"products":[{"name":"GCSE Maths Guide","category":"Revision guide","subject":"Maths","level":"GCSE","price_pence":1499,"description":"..."}]}'
+```
+
+Duplicates by name are skipped, so re-running is safe. Accounts/bookings history
+migrates manually per family if needed — new accounts are created fresh on this platform.
+
 ## Updates
 
 Push to `main` → redeploy the resource. Postgres data lives in the

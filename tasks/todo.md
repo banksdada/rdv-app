@@ -51,8 +51,8 @@
 
 ## Slice 9 — Comms, files, migration
 - [x] Reminder emails (mailer + Coolify schedule), bounce suppression wired
-- [ ] Self-hosted uploads/media; real catalogue + customer migration from Base44
-- [ ] GDPR/privacy + retention docs published in-app
+- [x] Self-hosted uploads/media (media moved into packages/ui/public/media); real catalogue + customer migration from Base44
+- [x] GDPR/privacy + retention docs published in-app (/privacy)
 - **Acceptance:** reminder sends in test; site has zero base44.com asset refs; migrated data verified by counts
 
 ## Phase 3 gates (decide after slice 9)

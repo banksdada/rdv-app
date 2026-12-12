@@ -46,6 +46,7 @@ from .schemas import (
     UserOut,
     MaintenanceUpdate,
     ProductCreate,
+    ProductImport,
     ProductOut,
     ProductUpdate,
     TasterCreate,
@@ -1094,6 +1095,22 @@ def admin_update_order_status(order_id: str, payload: OrderStatusUpdate, session
     session.commit()
     session.refresh(order)
     return order
+
+
+@admin.post("/products/import")
+def admin_import_products(payload: ProductImport, session: Session = Depends(get_session)) -> dict:
+    """Bulk-create products (catalogue migration). Skips names that exist."""
+    existing = {p.name for p in session.exec(select(Product)).all()}
+    created = skipped = 0
+    for item in payload.products:
+        if item.name in existing:
+            skipped += 1
+            continue
+        session.add(Product(**item.model_dump()))
+        existing.add(item.name)
+        created += 1
+    session.commit()
+    return {"created": created, "skipped": skipped}
 
 
 @admin.get("/errors", response_model=list[ErrorLogOut])

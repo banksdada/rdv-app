@@ -475,3 +475,7 @@ class MarkOut(BaseModel):
 
 class MarkReview(BaseModel):
     tutor_note: str = Field(default="", max_length=4000)
+
+
+class ProductImport(BaseModel):
+    products: list[ProductCreate] = Field(min_length=1, max_length=500)

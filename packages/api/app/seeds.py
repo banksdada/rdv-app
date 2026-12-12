@@ -1,7 +1,7 @@
 """Deterministic seed data — identical on every run, no randomness.
 
-Real catalogue rows migrate from Base44 in a later slice; these rows mirror the
-shop categories so the storefront renders end to end today.
+Real catalogue rows are imported separately (see COOLIFY.md); these demo rows
+mirror the shop categories so the storefront renders end to end today.
 """
 
 from sqlmodel import Session, select

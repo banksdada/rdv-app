@@ -27,12 +27,6 @@ export default async function RootLayout({ children }) {
     return (
       <html lang="en-GB">
         <head>
-          <link rel="preconnect" href="https://fonts.googleapis.com" />
-          <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-          <link
-            href="https://fonts.googleapis.com/css2?family=Hedvig+Letters+Serif:opsz@12..24&family=Inter:wght@400;500;600&display=swap"
-            rel="stylesheet"
-          />
         </head>
         <body>
           <div className="mx-auto max-w-xl px-5 py-24 text-center md:py-32">
@@ -50,12 +44,6 @@ export default async function RootLayout({ children }) {
   return (
     <html lang="en-GB">
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Hedvig+Letters+Serif:opsz@12..24&family=Inter:wght@400;500;600&display=swap"
-          rel="stylesheet"
-        />
       </head>
       <body>
         <CartProvider>
