@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from .config import settings
 from .security import email_domain_deliverable
@@ -331,3 +331,86 @@ class AiMessage(BaseModel):
 
 class AiChatIn(BaseModel):
     messages: list[AiMessage] = Field(min_length=1, max_length=20)
+
+
+# --- Slice 4: question bank + practice + progress ------------------------------
+
+class QuestionCreate(BaseModel):
+    subject: str = Field(min_length=1, max_length=80)
+    level: str = "GCSE"
+    board: str = ""
+    topic: str = Field(default="", max_length=120)
+    tier: str = ""
+    year: int = Field(default=0, ge=0, le=2100)
+    type: str = "mcq"
+    prompt: str = Field(min_length=1, max_length=4000)
+    options: list[str] = []
+    answer: str = Field(min_length=1, max_length=2000)
+    explanation: str = Field(default="", max_length=4000)
+    marks: int = Field(default=1, ge=1, le=100)
+    active: bool = True
+
+    @field_validator("level")
+    @classmethod
+    def _level(cls, v: str) -> str:
+        if v not in ("KS2", "KS3", "GCSE", "A-Level", "BTEC", "11+"):
+            raise ValueError("invalid level")
+        return v
+
+    @field_validator("type")
+    @classmethod
+    def _qtype(cls, v: str) -> str:
+        if v not in ("mcq", "short"):
+            raise ValueError("type must be mcq or short")
+        return v
+
+    @model_validator(mode="after")
+    def _mcq_needs_options(self):
+        if self.type == "mcq" and len(self.options) < 2:
+            raise ValueError("mcq questions need at least 2 options")
+        if self.type == "mcq" and self.answer not in self.options:
+            raise ValueError("mcq answer must be one of the options")
+        return self
+
+
+class QuestionUpdate(BaseModel):
+    subject: str | None = None
+    level: str | None = None
+    board: str | None = None
+    topic: str | None = None
+    tier: str | None = None
+    year: int | None = None
+    type: str | None = None
+    prompt: str | None = None
+    options: list[str] | None = None
+    answer: str | None = None
+    explanation: str | None = None
+    marks: int | None = None
+    active: bool | None = None
+
+
+class QuestionOut(BaseModel):
+    id: str
+    subject: str
+    level: str
+    board: str
+    topic: str
+    tier: str
+    year: int
+    type: str
+    prompt: str
+    options: list
+    answer: str
+    explanation: str
+    marks: int
+    active: bool
+
+
+class AttemptIn(BaseModel):
+    answer: str = Field(min_length=1, max_length=2000)
+
+
+class AttemptOut(BaseModel):
+    correct: bool
+    correct_answer: str
+    explanation: str

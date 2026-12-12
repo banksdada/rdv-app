@@ -114,6 +114,38 @@ class Booking(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utcnow)
 
 
+class Question(SQLModel, table=True):
+    __tablename__ = "questions"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    subject: str = Field(index=True)
+    level: str = Field(default="GCSE", index=True)  # KS2 | KS3 | GCSE | A-Level | BTEC | 11+
+    board: str = ""  # AQA | Edexcel | OCR | Generic
+    topic: str = Field(default="", index=True)
+    tier: str = ""  # Foundation | Higher | ""
+    year: int = 0
+    type: str = "mcq"  # mcq | short
+    prompt: str = ""
+    options: list = Field(default_factory=list, sa_column=Column(JSON))
+    answer: str = ""
+    explanation: str = ""
+    marks: int = 1
+    active: bool = Field(default=True, index=True)
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class Attempt(SQLModel, table=True):
+    __tablename__ = "attempts"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(foreign_key="users.id", index=True)
+    question_id: str = Field(foreign_key="questions.id", index=True)
+    answer_given: str = ""
+    correct: bool = False
+    created_at: datetime = Field(default_factory=utcnow, index=True)
+
+
 class ErrorLog(SQLModel, table=True):
     __tablename__ = "error_logs"
 

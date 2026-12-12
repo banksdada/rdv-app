@@ -22,9 +22,9 @@
 - **Acceptance:** tutor confirms a lesson → student/parent dashboard shows it with Meet link
 
 ## Slice 4 — Question bank, practice, progress
-- [ ] Question model + admin CRUD (subject/level/board/topic/tier/year/type/answer/explanation)
-- [ ] Practice UI: MCQ + short answer, instant feedback, attempts recorded
-- [ ] My Progress: scores by subject/topic, trends, weak topics
+- [x] Question model + admin CRUD (subject/level/board/topic/tier/year/type/answer/explanation)
+- [x] Practice UI: MCQ + short answer, instant feedback, attempts recorded
+- [x] My Progress: scores by subject/topic, trends, weak topics
 - **Acceptance:** student completes a quiz → attempt saved → progress shows trend + weak topic
 
 ## Slice 5 — AI Study Assistant

@@ -267,6 +267,19 @@ export default function PortalPage() {
         </section>
       )}
 
+      <section className="mt-12 grid gap-4 sm:grid-cols-3">
+        {[
+          ["/portal/practice", "Practice questions", "Exam-style questions with instant feedback."],
+          ["/portal/progress", "My progress", "Your scores, trends and weak topics."],
+          ["/portal/assistant", "AI Study Assistant", "Step-by-step help between lessons."],
+        ].map(([href, title, text]) => (
+          <a key={href} href={href} className="rounded-[18px] border border-border bg-card p-6 transition-shadow hover:shadow-lg">
+            <p className="font-heading text-lg">{title}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{text}</p>
+          </a>
+        ))}
+      </section>
+
       <section className="mt-14">
         <h2 className="text-2xl">Your learning platforms</h2>
         <p className="mt-3 max-w-2xl text-[15px] text-muted-foreground">

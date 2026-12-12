@@ -11,9 +11,14 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from . import ai as ai_module
 from .config import settings
 from .db import engine, get_session, init_db
-from .models import Booking, ErrorLog, Order, ParentStudentLink, PasswordResetToken, Product, SiteSetting, StudentProfile, TasterRequest, User, utcnow
+from .models import Attempt, Booking, ErrorLog, Order, Question, ParentStudentLink, PasswordResetToken, Product, SiteSetting, StudentProfile, TasterRequest, User, utcnow
 from .schemas import (
     AdminUserCreate,
+    AttemptIn,
+    AttemptOut,
+    QuestionCreate,
+    QuestionOut,
+    QuestionUpdate,
     AiChatIn,
     BookingCreate,
     BookingOut,
@@ -307,6 +312,78 @@ def patch_booking(booking_id: str, payload: BookingPatch, session: Session = Dep
     session.commit()
     session.refresh(booking)
     return _booking_out(session, booking)
+
+
+# --- Slice 4: question bank, practice, progress --------------------------------
+
+def _norm(text: str) -> str:
+    return " ".join(text.strip().lower().split())
+
+
+@app.get("/api/questions", response_model=list[QuestionOut])
+def list_questions(
+    subject: str | None = Query(default=None),
+    level: str | None = Query(default=None),
+    topic: str | None = Query(default=None),
+    board: str | None = Query(default=None),
+    session: Session = Depends(get_session),
+    user: User = Depends(get_current_user),
+) -> list[Question]:
+    stmt = select(Question).where(Question.active == True)  # noqa: E712
+    if subject:
+        stmt = stmt.where(Question.subject == subject)
+    if level:
+        stmt = stmt.where(Question.level == level)
+    if topic:
+        stmt = stmt.where(Question.topic == topic)
+    if board:
+        stmt = stmt.where(Question.board == board)
+    stmt = stmt.order_by(Question.subject, Question.topic, Question.id)
+    return list(session.exec(stmt).all())
+
+
+@app.post("/api/questions/{question_id}/attempts", response_model=AttemptOut, status_code=201)
+def submit_attempt(question_id: str, payload: AttemptIn, session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> dict:
+    from fastapi import HTTPException
+
+    question = session.get(Question, question_id)
+    if not question or not question.active:
+        raise HTTPException(status_code=404, detail="Question not found")
+    correct = _norm(payload.answer) == _norm(question.answer)
+    session.add(Attempt(user_id=user.id, question_id=question.id, answer_given=payload.answer, correct=correct))
+    session.commit()
+    return {"correct": correct, "correct_answer": question.answer, "explanation": question.explanation}
+
+
+@app.get("/api/progress/me")
+def my_progress(session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> dict:
+    attempts = list(session.exec(select(Attempt).where(Attempt.user_id == user.id)).all())
+    by_subject: dict[str, dict] = {}
+    by_topic: dict[tuple[str, str], dict] = {}
+    for a in attempts:
+        q = session.get(Question, a.question_id)
+        if not q:
+            continue
+        for store, key in ((by_subject, q.subject), (by_topic, (q.subject, q.topic))):
+            row = store.setdefault(key, {"attempts": 0, "correct": 0})
+            row["attempts"] += 1
+            row["correct"] += 1 if a.correct else 0
+    def summarise(store):
+        return {str(k): {**v, "accuracy": round(v["correct"] / v["attempts"], 2) if v["attempts"] else 0} for k, v in store.items()}
+    weak = [
+        {"subject": s, "topic": t_, **v, "accuracy": round(v["correct"] / v["attempts"], 2)}
+        for (s, t_), v in by_topic.items() if v["attempts"] >= 2
+    ]
+    weak.sort(key=lambda r: (r["accuracy"], -r["attempts"]))
+    total = len(attempts)
+    correct = sum(1 for a in attempts if a.correct)
+    return {
+        "total_attempts": total,
+        "correct": correct,
+        "accuracy": round(correct / total, 2) if total else 0,
+        "by_subject": summarise(by_subject),
+        "weak_topics": weak[:5],
+    }
 
 
 # --- Orders: bank transfer now, Stripe later (slice 7) ----------------------
@@ -658,6 +735,47 @@ def admin_list_errors(
     session: Session = Depends(get_session),
 ) -> list[ErrorLog]:
     return list(session.exec(select(ErrorLog).order_by(ErrorLog.created_at.desc()).limit(limit)).all())
+
+
+@admin.post("/questions", response_model=QuestionOut, status_code=201)
+def admin_create_question(payload: QuestionCreate, session: Session = Depends(get_session)) -> Question:
+    question = Question(**payload.model_dump())
+    session.add(question)
+    session.commit()
+    session.refresh(question)
+    return question
+
+
+@admin.get("/questions", response_model=list[QuestionOut])
+def admin_list_questions(session: Session = Depends(get_session)) -> list[Question]:
+    return list(session.exec(select(Question).order_by(Question.created_at)).all())
+
+
+@admin.patch("/questions/{question_id}", response_model=QuestionOut)
+def admin_update_question(question_id: str, payload: QuestionUpdate, session: Session = Depends(get_session)) -> Question:
+    from fastapi import HTTPException
+
+    question = session.get(Question, question_id)
+    if not question:
+        raise HTTPException(status_code=404, detail="Question not found")
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(question, key, value)
+    question.updated_at = utcnow()
+    session.add(question)
+    session.commit()
+    session.refresh(question)
+    return question
+
+
+@admin.delete("/questions/{question_id}", status_code=204)
+def admin_delete_question(question_id: str, session: Session = Depends(get_session)) -> None:
+    from fastapi import HTTPException
+
+    question = session.get(Question, question_id)
+    if not question:
+        raise HTTPException(status_code=404, detail="Question not found")
+    session.delete(question)
+    session.commit()
 
 
 app.include_router(admin)
