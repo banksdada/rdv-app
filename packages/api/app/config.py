@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = "admin@rdvtutors.co.uk"
     smtp_tls: bool = True
+    # Bank-transfer payments (until/unless Stripe is connected). Shareable
+    # account details shown to a customer only after they place an order.
+    bank_sort_code: str = ""
+    bank_account_name: str = ""
+    bank_account_number: str = ""
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 

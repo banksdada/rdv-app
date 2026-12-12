@@ -19,7 +19,9 @@ export function CartProvider({ children }) {
   const count = items.reduce((n, i) => n + i.qty, 0);
   const total = items.reduce((n, i) => n + i.qty * (i.price_pence || 0), 0) / 100;
 
-  return <CartCtx.Provider value={{ items, add, setQty, count, total }}>{children}</CartCtx.Provider>;
+  const clear = () => { setItems([]); localStorage.removeItem(KEY); };
+
+  return <CartCtx.Provider value={{ items, add, setQty, count, total, clear }}>{children}</CartCtx.Provider>;
 }
 
 export const useCart = () => useContext(CartCtx);

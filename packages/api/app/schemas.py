@@ -198,3 +198,125 @@ class ResetIn(BaseModel):
 
 class LinkStudentIn(BaseModel):
     student_email: EmailStr
+
+
+# --- Orders (bank transfer now, Stripe later) --------------------------------
+
+class OrderItemIn(BaseModel):
+    product_id: str = Field(min_length=1, max_length=64)
+    qty: int = Field(default=1, ge=1, le=99)
+
+
+class OrderCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: EmailStr
+    phone: str = ""
+    items: list[OrderItemIn] = Field(min_length=1, max_length=50)
+
+
+class OrderOut(BaseModel):
+    id: str
+    reference: str
+    name: str
+    email: str
+    phone: str
+    items: list
+    total_pence: int
+    payment_method: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class OrderStatusUpdate(BaseModel):
+    status: str
+
+    @field_validator("status")
+    @classmethod
+    def _status(cls, v: str) -> str:
+        if v not in ("awaiting_payment", "paid", "fulfilled", "cancelled"):
+            raise ValueError("invalid status")
+        return v
+
+
+class PaymentInstructions(BaseModel):
+    method: str
+    configured: bool
+    reference: str = ""
+    amount_pence: int = 0
+    sort_code: str = ""
+    account_name: str = ""
+    account_number: str = ""
+    note: str = ""
+
+
+# --- Slice 3: profiles + bookings ---------------------------------------------
+
+class ProfileIn(BaseModel):
+    year_group: str = Field(default="", max_length=20)
+    subjects: list[str] = []
+    target_grade: str = Field(default="", max_length=20)
+    school: str = Field(default="", max_length=160)
+    notes: str = Field(default="", max_length=2000)
+
+
+class ProfileOut(BaseModel):
+    user_id: str
+    year_group: str
+    subjects: list
+    target_grade: str
+    school: str
+    notes: str
+
+
+class BookingCreate(BaseModel):
+    student_id: str = Field(min_length=1, max_length=64)
+    tutor_id: str | None = None
+    type: str = "one_to_one"
+    subject: str = Field(min_length=1, max_length=80)
+    starts_at: datetime
+    duration_minutes: int = Field(default=60, ge=15, le=480)
+    notes: str = Field(default="", max_length=2000)
+
+    @field_validator("type")
+    @classmethod
+    def _type(cls, v: str) -> str:
+        if v not in ("taster", "one_to_one", "group"):
+            raise ValueError("invalid booking type")
+        return v
+
+
+class BookingPatch(BaseModel):
+    status: str | None = None
+    meeting_link: str | None = None
+    attendance: str | None = None
+
+    @field_validator("status")
+    @classmethod
+    def _status(cls, v: str | None) -> str | None:
+        if v is not None and v not in ("requested", "confirmed", "completed", "cancelled"):
+            raise ValueError("invalid status")
+        return v
+
+    @field_validator("attendance")
+    @classmethod
+    def _attendance(cls, v: str | None) -> str | None:
+        if v not in (None, "", "attended", "late", "absent"):
+            raise ValueError("invalid attendance")
+        return v
+
+
+class BookingOut(BaseModel):
+    id: str
+    student_id: str
+    student_name: str = ""
+    tutor_id: str | None
+    type: str
+    subject: str
+    starts_at: datetime
+    duration_minutes: int
+    meeting_link: str
+    status: str
+    attendance: str
+    notes: str
+    created_at: datetime

@@ -63,6 +63,57 @@ class PasswordResetToken(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class Order(SQLModel, table=True):
+    __tablename__ = "orders"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str | None = Field(default=None, foreign_key="users.id", index=True)
+    name: str = ""
+    email: str = Field(index=True)
+    phone: str = ""
+    items: list = Field(default_factory=list, sa_column=Column(JSON))  # [{product_id,name,price_pence,qty}]
+    total_pence: int = 0
+    payment_method: str = "bank_transfer"  # bank_transfer | stripe (slice 7b)
+    status: str = Field(default="awaiting_payment", index=True)  # awaiting_payment | paid | fulfilled | cancelled
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+    @property
+    def reference(self) -> str:
+        return f"RDV-{self.id[:8].upper()}"
+
+
+class StudentProfile(SQLModel, table=True):
+    __tablename__ = "student_profiles"
+
+    user_id: str = Field(foreign_key="users.id", primary_key=True)
+    year_group: str = ""
+    subjects: list = Field(default_factory=list, sa_column=Column(JSON))
+    target_grade: str = ""
+    school: str = ""
+    notes: str = ""
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class Booking(SQLModel, table=True):
+    __tablename__ = "bookings"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    student_id: str = Field(foreign_key="users.id", index=True)
+    tutor_id: str | None = Field(default=None, foreign_key="users.id", index=True)
+    requested_by: str = Field(foreign_key="users.id", index=True)
+    type: str = "one_to_one"  # taster | one_to_one | group
+    subject: str = ""
+    starts_at: datetime = Field(index=True)
+    duration_minutes: int = 60
+    meeting_link: str = ""
+    status: str = Field(default="requested", index=True)  # requested | confirmed | completed | cancelled
+    attendance: str = ""  # attended | late | absent
+    notes: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
 class ErrorLog(SQLModel, table=True):
     __tablename__ = "error_logs"
 

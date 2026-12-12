@@ -10,13 +10,22 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import settings
 from .db import engine, get_session, init_db
-from .models import ErrorLog, ParentStudentLink, PasswordResetToken, Product, SiteSetting, TasterRequest, User, utcnow
+from .models import Booking, ErrorLog, Order, ParentStudentLink, PasswordResetToken, Product, SiteSetting, StudentProfile, TasterRequest, User, utcnow
 from .schemas import (
     AdminUserCreate,
+    BookingCreate,
+    BookingOut,
+    BookingPatch,
+    ProfileIn,
+    ProfileOut,
     ErrorLogOut,
     ForgotIn,
     LinkStudentIn,
     LoginIn,
+    OrderCreate,
+    OrderOut,
+    OrderStatusUpdate,
+    PaymentInstructions,
     RegisterIn,
     ResetIn,
     TokenOut,
@@ -191,6 +200,166 @@ def create_taster_request(
     session.commit()
     session.refresh(enquiry)
     return enquiry
+
+
+# --- Slice 3: profiles + lesson bookings ------------------------------------
+
+def _linked_student_ids(session: Session, parent_id: str) -> set[str]:
+    return {link.student_id for link in session.exec(select(ParentStudentLink).where(ParentStudentLink.parent_id == parent_id)).all()}
+
+
+def _booking_out(session: Session, booking: Booking) -> dict:
+    student = session.get(User, booking.student_id)
+    return {
+        "id": booking.id, "student_id": booking.student_id,
+        "student_name": student.display_name if student else "",
+        "tutor_id": booking.tutor_id, "type": booking.type, "subject": booking.subject,
+        "starts_at": booking.starts_at, "duration_minutes": booking.duration_minutes,
+        "meeting_link": booking.meeting_link, "status": booking.status,
+        "attendance": booking.attendance, "notes": booking.notes, "created_at": booking.created_at,
+    }
+
+
+@app.get("/api/profile/me", response_model=ProfileOut)
+def get_my_profile(session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> StudentProfile:
+    profile = session.get(StudentProfile, user.id)
+    if profile is None:
+        return StudentProfile(user_id=user.id)
+    return profile
+
+
+@app.put("/api/profile/me", response_model=ProfileOut)
+def put_my_profile(payload: ProfileIn, session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> StudentProfile:
+    profile = session.get(StudentProfile, user.id)
+    if profile is None:
+        profile = StudentProfile(user_id=user.id, **payload.model_dump())
+    else:
+        for key, value in payload.model_dump().items():
+            setattr(profile, key, value)
+        profile.updated_at = utcnow()
+    session.add(profile)
+    session.commit()
+    session.refresh(profile)
+    return profile
+
+
+@app.post("/api/bookings", status_code=201)
+def create_booking(payload: BookingCreate, session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> dict:
+    from fastapi import HTTPException
+
+    student = session.get(User, payload.student_id)
+    if not student or student.role != "student":
+        raise HTTPException(status_code=404, detail="Student not found")
+    if payload.tutor_id:
+        tutor = session.get(User, payload.tutor_id)
+        if not tutor or tutor.role not in ("tutor", "admin"):
+            raise HTTPException(status_code=422, detail="Tutor not found")
+    allowed = user.role in ("tutor", "admin") or payload.student_id == user.id or payload.student_id in _linked_student_ids(session, user.id)
+    if not allowed:
+        raise HTTPException(status_code=403, detail="You can only book lessons for yourself or your linked children")
+    booking = Booking(requested_by=user.id, **payload.model_dump())
+    session.add(booking)
+    session.commit()
+    session.refresh(booking)
+    return _booking_out(session, booking)
+
+
+@app.get("/api/bookings/mine")
+def my_bookings(session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> list[dict]:
+    if user.role in ("tutor", "admin"):
+        stmt = select(Booking).where((Booking.tutor_id == user.id) | (Booking.requested_by == user.id))
+    elif user.role == "parent":
+        stmt = select(Booking).where(Booking.student_id.in_(_linked_student_ids(session, user.id) or {""}))
+    else:
+        stmt = select(Booking).where(Booking.student_id == user.id)
+    rows = list(session.exec(stmt.order_by(Booking.starts_at)).all())
+    return [_booking_out(session, b) for b in rows]
+
+
+@app.patch("/api/bookings/{booking_id}")
+def patch_booking(booking_id: str, payload: BookingPatch, session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> dict:
+    from fastapi import HTTPException
+
+    booking = session.get(Booking, booking_id)
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    is_staff = user.role in ("tutor", "admin")
+    is_family = booking.student_id == user.id or booking.student_id in _linked_student_ids(session, user.id)
+    if is_staff:
+        if payload.status is not None:
+            booking.status = payload.status
+        if payload.meeting_link is not None:
+            booking.meeting_link = payload.meeting_link
+        if payload.attendance is not None:
+            booking.attendance = payload.attendance
+    elif is_family:
+        if payload.meeting_link is not None or payload.attendance is not None or payload.status not in (None, "cancelled"):
+            raise HTTPException(status_code=403, detail="Families can only cancel a lesson request")
+        if payload.status == "cancelled":
+            booking.status = "cancelled"
+    else:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    booking.updated_at = utcnow()
+    session.add(booking)
+    session.commit()
+    session.refresh(booking)
+    return _booking_out(session, booking)
+
+
+# --- Orders: bank transfer now, Stripe later (slice 7) ----------------------
+
+ORDER_TRANSITIONS = {
+    "awaiting_payment": {"paid", "cancelled"},
+    "paid": {"fulfilled", "cancelled"},
+    "fulfilled": set(),
+    "cancelled": set(),
+}
+
+
+def _bank_instructions(order: Order) -> PaymentInstructions:
+    configured = bool(settings.bank_sort_code and settings.bank_account_number)
+    return PaymentInstructions(
+        method="bank_transfer",
+        configured=configured,
+        reference=order.reference,
+        amount_pence=order.total_pence,
+        sort_code=settings.bank_sort_code if configured else "",
+        account_name=settings.bank_account_name if configured else "",
+        account_number=settings.bank_account_number if configured else "",
+        note="" if configured else "Bank details are being set up — we will email your payment instructions. Keep your reference safe.",
+    )
+
+
+@app.post("/api/orders", status_code=201)
+def create_order(payload: OrderCreate, request: Request, session: Session = Depends(get_session)) -> dict:
+    from fastapi import HTTPException
+
+    # Prices always come from the database, never from the client.
+    items = []
+    total = 0
+    for line in payload.items:
+        product = session.get(Product, line.product_id)
+        if not product or not product.active:
+            raise HTTPException(status_code=404, detail="Product not found")
+        items.append({"product_id": product.id, "name": product.name, "price_pence": product.price_pence, "qty": line.qty})
+        total += product.price_pence * line.qty
+    user_id = None
+    auth_header = request.headers.get("authorization", "")
+    if auth_header.startswith("Bearer "):
+        try:
+            user_id = decode_token(auth_header[7:], "access")["sub"]
+        except Exception:
+            user_id = None  # guest checkout remains possible
+    order = Order(user_id=user_id, name=payload.name, email=payload.email.lower(), phone=payload.phone, items=items, total_pence=total)
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+    return {"order": OrderOut(**order.model_dump(), reference=order.reference).model_dump(mode="json"), "payment_instructions": _bank_instructions(order)}
+
+
+@app.get("/api/orders/me", response_model=list[OrderOut])
+def my_orders(session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> list[Order]:
+    return list(session.exec(select(Order).where(Order.user_id == user.id).order_by(Order.created_at.desc())).all())
 
 
 # --- Account auth (slice 2) ------------------------------------------------
@@ -430,6 +599,31 @@ def admin_create_user(payload: AdminUserCreate, session: Session = Depends(get_s
 @admin.get("/users", response_model=list[UserOut])
 def admin_list_users(session: Session = Depends(get_session)) -> list[User]:
     return list(session.exec(select(User).order_by(User.created_at)).all())
+
+
+@admin.get("/orders", response_model=list[OrderOut])
+def admin_list_orders(status: str | None = Query(default=None), session: Session = Depends(get_session)) -> list[Order]:
+    stmt = select(Order).order_by(Order.created_at.desc())
+    if status:
+        stmt = stmt.where(Order.status == status)
+    return list(session.exec(stmt).all())
+
+
+@admin.patch("/orders/{order_id}", response_model=OrderOut)
+def admin_update_order_status(order_id: str, payload: OrderStatusUpdate, session: Session = Depends(get_session)) -> Order:
+    from fastapi import HTTPException
+
+    order = session.get(Order, order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if payload.status not in ORDER_TRANSITIONS.get(order.status, set()):
+        raise HTTPException(status_code=422, detail=f"Cannot move order from {order.status} to {payload.status}")
+    order.status = payload.status
+    order.updated_at = utcnow()
+    session.add(order)
+    session.commit()
+    session.refresh(order)
+    return order
 
 
 @admin.get("/errors", response_model=list[ErrorLogOut])

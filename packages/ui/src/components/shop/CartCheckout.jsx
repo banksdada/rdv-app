@@ -15,12 +15,12 @@ export default function CartCheckout({ total }) {
         <span className="font-heading text-3xl text-primary">{fmtGBP(total)}</span>
       </div>
       <p className="rounded-xl bg-secondary px-4 py-3 text-[13px] text-secondary-foreground">
-        Secure online checkout is being set up. To order now, send us an enquiry with your basket and we'll arrange payment.
+        Pay by bank transfer: place your order and we'll show our bank details with your order reference. Card payments are coming later.
       </p>
-      <Button disabled className="w-full rounded-full"><Lock /> Checkout coming soon</Button>
+      <Button asChild className="w-full rounded-full"><Link href="/checkout"><Lock /> Order &amp; pay by bank transfer</Link></Button>
       <SheetClose asChild>
         <Button asChild variant="outline" className="w-full rounded-full">
-          <Link href="/#enquire">Order through an enquiry</Link>
+          <Link href="/#enquire">Questions? Send an enquiry</Link>
         </Button>
       </SheetClose>
     </div>
