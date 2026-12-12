@@ -89,3 +89,75 @@ def chat_reply(messages: list[dict]) -> str:
     if not text:
         raise ValueError("empty completion")
     return text
+
+
+def _chat(messages: list[dict], model: str, max_tokens: int = 800) -> str:
+    payload = {"model": model, "messages": messages, "temperature": 0.4, "max_tokens": max_tokens}
+    res = httpx.post(
+        f"{settings.ai_base_url.rstrip('/')}/chat/completions",
+        json=payload,
+        headers={"Authorization": f"Bearer {settings.ai_api_key}", "Accept": "application/json"},
+        timeout=90,
+    )
+    res.raise_for_status()
+    message = res.json()["choices"][0]["message"]
+    text = (message.get("content") or message.get("reasoning_content") or "").strip()
+    if not text:
+        raise ValueError("empty completion")
+    return text
+
+
+MARK_PROMPT = """You are an experienced UK GCSE/A-Level examiner marking a student's handwritten or typed answer from a photo.
+
+Question (worth {max_marks} marks):
+\"\"\"{question}\"\"\"
+
+Subject: {subject}
+
+Respond with ONLY valid JSON with these keys:
+- "transcription": the student's answer transcribed (briefly, keep key working). If unreadable, say so.
+- "score": whole number 0..{max_marks}, awarded strictly per typical mark schemes: credit correct points/method only.
+- "summary": one or two sentences on how they did, addressed to the student.
+- "strengths": what earned marks (short lines separated by \\n).
+- "improvements": concrete next steps to gain missing marks (short lines separated by \\n).
+
+If the photo does not show a readable answer to this question, score 0 and explain in summary that it could not be read."""
+
+
+def mark_answer_image(image_data_uri: str, subject: str, question: str, max_marks: int) -> dict:
+    import json
+
+    model = settings.ai_vision_model or settings.ai_model
+    messages = [
+        {"role": "system", "content": "You mark strictly and helpfully. Output only JSON."},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": MARK_PROMPT.format(subject=subject, question=question, max_marks=max_marks)},
+                {"type": "image_url", "image_url": {"url": image_data_uri}},
+            ],
+        },
+    ]
+    raw = _chat(messages, model, max_tokens=1200)
+    raw = raw.strip()
+    if raw.startswith("```"):
+        raw = raw.strip("`").strip()
+        if raw.lower().startswith("json"):
+            raw = raw[4:].strip()
+    return json.loads(raw)
+
+
+def generate_flashcards(topic: str, material: str) -> list[dict]:
+    import json
+
+    messages = [
+        {"role": "system", "content": "You create flashcards ONLY from the supplied material. Output only a JSON array of {\"front\": question/term, \"back\": answer} objects, 5 cards. Do not invent facts beyond the material."},
+        {"role": "user", "content": f"Topic: {topic}\n\nMaterial:\n{material}"},
+    ]
+    raw = _chat(messages, settings.ai_model, max_tokens=1200).strip()
+    if raw.startswith("```"):
+        raw = raw.strip("`").strip()
+        if raw.lower().startswith("json"):
+            raw = raw[4:].strip()
+    data = json.loads(raw)
+    return [c for c in data if isinstance(c, dict) and c.get("front") and c.get("back")][:10]

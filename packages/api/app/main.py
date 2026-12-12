@@ -2,7 +2,7 @@ import time
 import traceback
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, Depends, FastAPI, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlmodel import Session, select
@@ -11,9 +11,16 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from . import ai as ai_module
 from .config import settings
 from .db import engine, get_session, init_db
-from .models import Attempt, Booking, ErrorLog, Order, Question, ParentStudentLink, PasswordResetToken, Product, SiteSetting, StudentProfile, TasterRequest, User, utcnow
+from .models import AnswerMark, Attempt, Booking, ErrorLog, Flashcard, Order, Question, RevisionPlan, new_id, ParentStudentLink, PasswordResetToken, Product, SiteSetting, StudentProfile, TasterRequest, User, utcnow
 from .schemas import (
     AdminUserCreate,
+    FlashcardCreate,
+    FlashcardGenerate,
+    FlashcardOut,
+    FlashcardReview,
+    MarkOut,
+    MarkReview,
+    PlannerGenerate,
     AttemptIn,
     AttemptOut,
     QuestionCreate,
@@ -384,6 +391,215 @@ def my_progress(session: Session = Depends(get_session), user: User = Depends(ge
         "by_subject": summarise(by_subject),
         "weak_topics": weak[:5],
     }
+
+
+# --- Slice 6: flashcards, planner, AI marking ----------------------------------
+
+@app.post("/api/flashcards", response_model=FlashcardOut, status_code=201)
+def create_flashcard(payload: FlashcardCreate, session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> Flashcard:
+    card = Flashcard(user_id=user.id, **payload.model_dump())
+    session.add(card)
+    session.commit()
+    session.refresh(card)
+    return card
+
+
+@app.get("/api/flashcards/due", response_model=list[FlashcardOut])
+def due_flashcards(limit: int = Query(default=50, le=100), session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> list[Flashcard]:
+    return list(session.exec(select(Flashcard).where(Flashcard.user_id == user.id, Flashcard.due_at <= utcnow()).order_by(Flashcard.due_at).limit(limit)).all())
+
+
+@app.get("/api/flashcards", response_model=list[FlashcardOut])
+def my_flashcards(session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> list[Flashcard]:
+    return list(session.exec(select(Flashcard).where(Flashcard.user_id == user.id).order_by(Flashcard.created_at.desc()).limit(200)).all())
+
+
+@app.post("/api/flashcards/{card_id}/review", response_model=FlashcardOut)
+def review_flashcard(card_id: str, payload: FlashcardReview, session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> Flashcard:
+    from datetime import timedelta
+    from fastapi import HTTPException
+
+    card = session.get(Flashcard, card_id)
+    if not card or card.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Flashcard not found")
+    if payload.grade == "again":
+        card.repetitions = 0
+        card.interval_days = 1
+        card.ease = max(1.3, card.ease - 0.2)
+    else:
+        card.interval_days = 1 if card.repetitions == 0 else max(1, round(card.interval_days * card.ease))
+        card.interval_days = min(card.interval_days, 90)
+        card.repetitions += 1
+        card.ease = min(2.8, card.ease + 0.05)
+    card.due_at = utcnow() + timedelta(days=card.interval_days)
+    session.add(card)
+    session.commit()
+    session.refresh(card)
+    return card
+
+
+@app.delete("/api/flashcards/{card_id}", status_code=204)
+def delete_flashcard(card_id: str, session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> None:
+    from fastapi import HTTPException
+
+    card = session.get(Flashcard, card_id)
+    if not card or card.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Flashcard not found")
+    session.delete(card)
+    session.commit()
+
+
+@app.post("/api/flashcards/generate", response_model=list[FlashcardOut], status_code=201)
+def generate_flashcards(payload: FlashcardGenerate, session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> list[Flashcard]:
+    from fastapi import HTTPException
+
+    if not settings.ai_api_key:
+        raise HTTPException(status_code=503, detail="AI flashcard generation is being set up.")
+    blocked = ai_module.ai_limiter.check(user.id)
+    if blocked:
+        raise HTTPException(status_code=429, detail=blocked)
+    try:
+        generated = ai_module.generate_flashcards(payload.topic, payload.material)
+    except Exception:
+        raise HTTPException(status_code=502, detail="AI generation unavailable right now. You can add cards manually.")
+    cards = [Flashcard(user_id=user.id, front=str(c["front"])[:2000], back=str(c["back"])[:4000], topic=payload.topic) for c in generated]
+    session.add_all(cards)
+    session.commit()
+    for c in cards:
+        session.refresh(c)
+    return cards
+
+
+@app.post("/api/planner/generate")
+def generate_plan(payload: PlannerGenerate, session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> dict:
+    from datetime import timedelta
+    from fastapi import HTTPException
+
+    today = utcnow().date()
+    exam = payload.exam_date.date()
+    if exam <= today:
+        raise HTTPException(status_code=422, detail="Exam date must be in the future")
+    days = (exam - today).days
+    weak = [w.strip().lower() for w in payload.weak_topics if w.strip()]
+    # Weighted rotation: weak-topic subjects get double slots (spec §3.6).
+    def weight(subject: str) -> int:
+        return 2 if any(w in subject.lower() for w in weak) else 1
+
+    rotation: list[str] = []
+    for s in payload.subjects:
+        rotation.extend([s] * weight(s))
+    plan = []
+    for i in range(days):
+        subject = rotation[i % len(rotation)]
+        focus = ""
+        for w in payload.weak_topics:
+            if w.lower() in subject.lower():
+                focus = w
+        plan.append({"date": (today + timedelta(days=i)).isoformat(), "subject": subject, "minutes": payload.minutes_per_day, "focus": focus, "done": False})
+    record = RevisionPlan(user_id=user.id, exam_date=payload.exam_date, subjects=payload.subjects, minutes_per_day=payload.minutes_per_day, plan=plan)
+    session.add(record)
+    session.commit()
+    session.refresh(record)
+    return {"id": record.id, "exam_date": record.exam_date, "subjects": record.subjects, "minutes_per_day": record.minutes_per_day, "plan": record.plan}
+
+
+@app.get("/api/planner/me")
+def my_latest_plan(session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> dict:
+    from fastapi import HTTPException
+
+    record = session.exec(select(RevisionPlan).where(RevisionPlan.user_id == user.id).order_by(RevisionPlan.created_at.desc())).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="No revision plan yet")
+    return {"id": record.id, "exam_date": record.exam_date, "subjects": record.subjects, "minutes_per_day": record.minutes_per_day, "plan": record.plan}
+
+
+MARKING_EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+
+
+def _visible_marking(session: Session, user: User, mark: AnswerMark) -> bool:
+    if mark.student_id == user.id or user.role in ("tutor", "admin"):
+        return True
+    return user.role == "parent" and mark.student_id in _linked_student_ids(session, user.id)
+
+
+@app.post("/api/marking", response_model=MarkOut, status_code=201)
+async def create_marking(
+    file: UploadFile = File(...),
+    subject: str = Form(...),
+    question: str = Form(...),
+    max_marks: int = Form(default=6, ge=1, le=100),
+    student_id: str = Form(default=""),
+    session: Session = Depends(get_session),
+    user: User = Depends(get_current_user),
+) -> AnswerMark:
+    import base64
+    import pathlib as _pl
+    from fastapi import HTTPException
+
+    if user.role not in ("student", "parent", "tutor", "admin"):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    if file.content_type not in MARKING_EXTENSIONS:
+        raise HTTPException(status_code=422, detail="Please upload a JPG, PNG or WebP photo of your answer")
+    data = await file.read()
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    if len(data) > max_bytes:
+        raise HTTPException(status_code=422, detail=f"Photo is too large (max {settings.max_upload_mb}MB)")
+    if not settings.ai_api_key:
+        raise HTTPException(status_code=503, detail="AI marking is being set up. Please show your answer to your tutor.")
+    blocked = ai_module.ai_limiter.check(user.id)
+    if blocked:
+        raise HTTPException(status_code=429, detail=blocked)
+    upload_dir = _pl.Path(settings.upload_dir)
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    stored_name = f"{new_id()}{MARKING_EXTENSIONS[file.content_type]}"
+    (upload_dir / stored_name).write_bytes(data)
+    data_uri = f"data:{file.content_type};base64,{base64.b64encode(data).decode()}"
+    try:
+        result = ai_module.mark_answer_image(data_uri, subject, question, max_marks)
+        score = max(0, min(max_marks, int(result.get("score", 0))))
+    except Exception:
+        raise HTTPException(status_code=502, detail="AI marking could not read that photo. Try a clearer, well-lit image, or show it to your tutor.")
+    target_student_id = student_id or user.id
+    if target_student_id != user.id:
+        allowed = user.role in ("tutor", "admin") or target_student_id in _linked_student_ids(session, user.id)
+        if not allowed:
+            raise HTTPException(status_code=403, detail="You can only submit marking for yourself or your linked children")
+    mark = AnswerMark(
+        student_id=target_student_id, subject=subject, question=question, max_marks=max_marks, score=score,
+        summary=str(result.get("summary", ""))[:2000], strengths=str(result.get("strengths", ""))[:4000],
+        improvements=str(result.get("improvements", ""))[:4000], transcription=str(result.get("transcription", ""))[:8000],
+        file_name=stored_name,
+    )
+    session.add(mark)
+    session.commit()
+    session.refresh(mark)
+    return mark
+
+
+@app.get("/api/marking/mine", response_model=list[MarkOut])
+def my_markings(session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> list[AnswerMark]:
+    if user.role in ("tutor", "admin"):
+        stmt = select(AnswerMark).order_by(AnswerMark.created_at.desc()).limit(100)
+    elif user.role == "parent":
+        stmt = select(AnswerMark).where(AnswerMark.student_id.in_(_linked_student_ids(session, user.id) or {""})).order_by(AnswerMark.created_at.desc())
+    else:
+        stmt = select(AnswerMark).where(AnswerMark.student_id == user.id).order_by(AnswerMark.created_at.desc())
+    return list(session.exec(stmt).all())
+
+
+@app.patch("/api/marking/{mark_id}/review", response_model=MarkOut)
+def review_marking(mark_id: str, payload: MarkReview, session: Session = Depends(get_session), user: User = Depends(require_roles("tutor", "admin"))) -> AnswerMark:
+    from fastapi import HTTPException
+
+    mark = session.get(AnswerMark, mark_id)
+    if not mark:
+        raise HTTPException(status_code=404, detail="Marking not found")
+    mark.tutor_note = payload.tutor_note
+    mark.status = "reviewed"
+    session.add(mark)
+    session.commit()
+    session.refresh(mark)
+    return mark
 
 
 # --- Orders: bank transfer now, Stripe later (slice 7) ----------------------

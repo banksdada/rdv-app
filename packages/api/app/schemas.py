@@ -414,3 +414,64 @@ class AttemptOut(BaseModel):
     correct: bool
     correct_answer: str
     explanation: str
+
+
+# --- Slice 6: flashcards, planner, AI marking -----------------------------------
+
+class FlashcardCreate(BaseModel):
+    front: str = Field(min_length=1, max_length=2000)
+    back: str = Field(min_length=1, max_length=4000)
+    topic: str = Field(default="", max_length=120)
+
+
+class FlashcardOut(BaseModel):
+    id: str
+    front: str
+    back: str
+    topic: str
+    due_at: datetime
+    interval_days: int
+    repetitions: int
+
+
+class FlashcardReview(BaseModel):
+    grade: str  # again | remember
+
+    @field_validator("grade")
+    @classmethod
+    def _grade(cls, v: str) -> str:
+        if v not in ("again", "remember"):
+            raise ValueError("grade must be again or remember")
+        return v
+
+
+class FlashcardGenerate(BaseModel):
+    topic: str = Field(min_length=1, max_length=120)
+    material: str = Field(min_length=100, max_length=20000)  # approved source material to ground generation
+
+
+class PlannerGenerate(BaseModel):
+    exam_date: datetime
+    subjects: list[str] = Field(min_length=1, max_length=10)
+    minutes_per_day: int = Field(default=60, ge=10, le=480)
+    weak_topics: list[str] = []
+
+
+class MarkOut(BaseModel):
+    id: str
+    student_id: str
+    subject: str
+    question: str
+    max_marks: int
+    score: int
+    summary: str
+    strengths: str
+    improvements: str
+    transcription: str
+    status: str
+    tutor_note: str
+    created_at: datetime
+
+
+class MarkReview(BaseModel):
+    tutor_note: str = Field(default="", max_length=4000)

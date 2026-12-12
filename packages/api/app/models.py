@@ -146,6 +146,52 @@ class Attempt(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow, index=True)
 
 
+class Flashcard(SQLModel, table=True):
+    __tablename__ = "flashcards"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(foreign_key="users.id", index=True)
+    front: str = ""
+    back: str = ""
+    topic: str = ""
+    due_at: datetime = Field(default_factory=utcnow, index=True)
+    interval_days: int = 1
+    repetitions: int = 0
+    ease: float = 2.5
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class RevisionPlan(SQLModel, table=True):
+    __tablename__ = "revision_plans"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    user_id: str = Field(foreign_key="users.id", index=True)
+    exam_date: datetime = Field(index=True)
+    subjects: list = Field(default_factory=list, sa_column=Column(JSON))
+    minutes_per_day: int = 60
+    plan: list = Field(default_factory=list, sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class AnswerMark(SQLModel, table=True):
+    __tablename__ = "answer_marks"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    student_id: str = Field(foreign_key="users.id", index=True)
+    subject: str = ""
+    question: str = ""
+    max_marks: int = 0
+    score: int = 0
+    summary: str = ""
+    strengths: str = ""
+    improvements: str = ""
+    transcription: str = ""
+    file_name: str = ""
+    status: str = Field(default="ai_done", index=True)  # ai_done | reviewed
+    tutor_note: str = ""
+    created_at: datetime = Field(default_factory=utcnow, index=True)
+
+
 class ErrorLog(SQLModel, table=True):
     __tablename__ = "error_logs"
 

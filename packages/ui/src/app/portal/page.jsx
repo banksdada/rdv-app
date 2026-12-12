@@ -267,11 +267,14 @@ export default function PortalPage() {
         </section>
       )}
 
-      <section className="mt-12 grid gap-4 sm:grid-cols-3">
+      <section className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[
           ["/portal/practice", "Practice questions", "Exam-style questions with instant feedback."],
           ["/portal/progress", "My progress", "Your scores, trends and weak topics."],
           ["/portal/assistant", "AI Study Assistant", "Step-by-step help between lessons."],
+          ["/portal/flashcards", "Flashcards", "Active recall that reschedules itself."],
+          ["/portal/planner", "Revision planner", "A dated plan to your exam, weak topics first."],
+          ["/portal/marking", "Mark my answer", "Examiner-style feedback on a photo of your work."],
         ].map(([href, title, text]) => (
           <a key={href} href={href} className="rounded-[18px] border border-border bg-card p-6 transition-shadow hover:shadow-lg">
             <p className="font-heading text-lg">{title}</p>

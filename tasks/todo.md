@@ -33,9 +33,9 @@
 - **Acceptance:** signed-in student gets step-by-step help; limits trip at caps; anon gets 401
 
 ## Slice 6 — AI marking, flashcards, planner
-- [ ] Answer photo upload + vision marking vs mark-scheme points; tutor review queue; disclaimer
-- [ ] Flashcards (topic sets, spaced-repetition due dates, progress)
-- [ ] Revision planner (exam dates + available time → timetable, tracks completion)
+- [x] Answer photo upload + vision marking vs mark-scheme points; tutor review queue; disclaimer
+- [x] Flashcards (topic sets, spaced-repetition due dates, progress)
+- [x] Revision planner (exam dates + available time → timetable, tracks completion)
 - **Acceptance:** photo marked with per-point feedback; flashcards reschedule on review; planner produces dated plan
 
 ## Slice 7 — Payments

@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     ai_model: str = "minimaxai/minimax-m3.1-flash"  # verified live 2026-12-12; env-overridable
     ai_per_user_per_minute: int = 10
     ai_daily_cap: int = 500
+    ai_vision_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"  # verified live; empty = reuse ai_model
+    upload_dir: str = "uploads"
+    max_upload_mb: int = 10
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 
