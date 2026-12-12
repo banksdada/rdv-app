@@ -31,6 +31,7 @@ services:
       ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:?set ADMIN_API_TOKEN in .env / Coolify env}
       ADMIN_PATH: ${ADMIN_PATH:-/admin}
       ADMIN_TOTP_SECRET: ${ADMIN_TOTP_SECRET:-}
+      AUTH_SECRET: ${AUTH_SECRET:-}  # required in production for account logins (slice 2)
       EMAIL_DELIVERABILITY_CHECK: ${EMAIL_DELIVERABILITY_CHECK:-true}
       # Demo products only. Keep false in production (see COOLIFY.md go-live list).
       SEED_ON_STARTUP: ${SEED_ON_STARTUP:-false}

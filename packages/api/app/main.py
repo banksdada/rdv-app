@@ -10,9 +10,17 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import settings
 from .db import engine, get_session, init_db
-from .models import ErrorLog, Product, SiteSetting, TasterRequest, utcnow
+from .models import ErrorLog, ParentStudentLink, PasswordResetToken, Product, SiteSetting, TasterRequest, User, utcnow
 from .schemas import (
+    AdminUserCreate,
     ErrorLogOut,
+    ForgotIn,
+    LinkStudentIn,
+    LoginIn,
+    RegisterIn,
+    ResetIn,
+    TokenOut,
+    UserOut,
     MaintenanceUpdate,
     ProductCreate,
     ProductOut,
@@ -20,6 +28,17 @@ from .schemas import (
     TasterCreate,
     TasterOut,
     TasterStatusUpdate,
+)
+from .auth import (
+    get_current_user,
+    hash_password,
+    login_guard,
+    make_access_token,
+    make_reset_token,
+    require_roles,
+    token_hash,
+    verify_password,
+    decode_token,
 )
 from .security import client_ip, limiter, require_admin
 from .seeds import seed_products
@@ -62,7 +81,7 @@ class PublicPostRateLimitMiddleware(BaseHTTPMiddleware):
     """Item 1: per-IP rate limit + daily hard cap on public write endpoints."""
 
     async def dispatch(self, request: Request, call_next):
-        if request.method == "POST" and request.url.path.startswith("/api/"):
+        if request.method == "POST" and request.url.path.startswith("/api/") and not request.url.path.startswith("/api/auth/"):
             from fastapi import HTTPException
 
             try:
@@ -174,6 +193,123 @@ def create_taster_request(
     return enquiry
 
 
+# --- Account auth (slice 2) ------------------------------------------------
+
+def _user_out(user: User) -> UserOut:
+    # Attribute access (not model_dump): SQLModel instances expire on commit,
+    # and model_dump() would then return {} for unloaded fields.
+    return UserOut(
+        id=user.id,
+        email=user.email,
+        display_name=user.display_name,
+        role=user.role,
+        is_active=user.is_active,
+        created_at=user.created_at,
+    )
+
+
+def _issue(user: User) -> TokenOut:
+    return TokenOut(access_token=make_access_token(user), user=_user_out(user))
+
+
+@app.post("/api/auth/register", response_model=TokenOut, status_code=201)
+def register(payload: RegisterIn, request: Request, session: Session = Depends(get_session)) -> TokenOut:
+    limiter.check_public_post(client_ip(request))
+    email = payload.email.lower()
+    if session.exec(select(User).where(User.email == email)).first():
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    user = User(email=email, password_hash=hash_password(payload.password), display_name=payload.name, role=payload.role)
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    return _issue(user)
+
+
+@app.post("/api/auth/login", response_model=TokenOut)
+def login(payload: LoginIn, request: Request, session: Session = Depends(get_session)) -> TokenOut:
+    from fastapi import HTTPException
+
+    ip = client_ip(request)
+    email = payload.email.lower()
+    if login_guard.is_locked(email, ip):
+        raise HTTPException(status_code=429, detail="Too many failed attempts. Try again later.")
+    user = session.exec(select(User).where(User.email == email)).first()
+    if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
+        login_guard.record_failure(email, ip)
+        raise HTTPException(status_code=401, detail="Email or password is incorrect")
+    login_guard.record_success(email, ip)
+    return _issue(user)
+
+
+@app.get("/api/auth/me", response_model=UserOut)
+def me(user: User = Depends(get_current_user)) -> UserOut:
+    return _user_out(user)
+
+
+@app.post("/api/auth/forgot-password")
+def forgot_password(payload: ForgotIn, request: Request, session: Session = Depends(get_session)) -> dict:
+    limiter.check_public_post(client_ip(request))
+    email = payload.email.lower()
+    user = session.exec(select(User).where(User.email == email)).first()
+    if user:
+        for old in session.exec(select(PasswordResetToken).where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at == None)).all():  # noqa: E712
+            old.used_at = utcnow()
+            session.add(old)
+        token = make_reset_token(user)
+        from datetime import timedelta
+
+        session.add(PasswordResetToken(user_id=user.id, token_hash=token_hash(token), expires_at=utcnow() + timedelta(minutes=settings.reset_token_minutes)))
+        session.commit()
+        try:
+            from .mailer import MailNotConfigured, send_email
+
+            send_email(session, email, "Reset your RDV Tutors password", f"Use this link within {settings.reset_token_minutes} minutes: /reset-password?token={token}")
+        except Exception:
+            pass  # mail not configured yet (slice 9): token row exists, nothing leaks to caller
+    return {"sent": True}  # always generic: no account enumeration
+
+
+@app.post("/api/auth/reset-password")
+def reset_password(payload: ResetIn, session: Session = Depends(get_session)) -> dict:
+    from fastapi import HTTPException
+
+    decode_token(payload.token, "reset")
+    row = session.exec(select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash(payload.token))).first()
+    if not row or row.used_at is not None or row.expires_at < utcnow().replace(tzinfo=row.expires_at.tzinfo):
+        raise HTTPException(status_code=401, detail="Reset link is invalid or expired")
+    user = session.get(User, row.user_id)
+    if not user:
+        raise HTTPException(status_code=401, detail="Reset link is invalid or expired")
+    user.password_hash = hash_password(payload.password)
+    user.updated_at = utcnow()
+    row.used_at = utcnow()
+    session.add(user)
+    session.add(row)
+    session.commit()
+    return {"reset": True}
+
+
+@app.post("/api/auth/link-student")
+def link_student(payload: LinkStudentIn, session: Session = Depends(get_session), parent: User = Depends(require_roles("parent"))) -> dict:
+    from fastapi import HTTPException
+
+    student = session.exec(select(User).where(User.email == payload.student_email.lower())).first()
+    if not student or student.role != "student":
+        raise HTTPException(status_code=404, detail="Student account not found")
+    if session.get(ParentStudentLink, (parent.id, student.id)) is None:
+        session.add(ParentStudentLink(parent_id=parent.id, student_id=student.id))
+        session.commit()
+    return {"linked": True, "student": _user_out(student)}
+
+
+@app.get("/api/auth/my-students", response_model=list[UserOut])
+def my_students(session: Session = Depends(get_session), parent: User = Depends(require_roles("parent"))) -> list[User]:
+    links = session.exec(select(ParentStudentLink).where(ParentStudentLink.parent_id == parent.id)).all()
+    return [session.get(User, link.student_id) for link in links if session.get(User, link.student_id)]
+
+
 # --- Admin (env path + token + optional TOTP; slice 2 replaces with accounts)
 
 admin = APIRouter(prefix=settings.admin_prefix, dependencies=[Depends(require_admin)])
@@ -275,6 +411,25 @@ def admin_purge_demo_data(session: Session = Depends(get_session)) -> dict:
         session.delete(row)
     session.commit()
     return {"deleted_seed_products": len(rows)}
+
+
+@admin.post("/users", response_model=UserOut, status_code=201)
+def admin_create_user(payload: AdminUserCreate, session: Session = Depends(get_session)) -> User:
+    from fastapi import HTTPException
+
+    email = payload.email.lower()
+    if session.exec(select(User).where(User.email == email)).first():
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    user = User(email=email, password_hash=hash_password(payload.password), display_name=payload.name, role=payload.role)
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    return user
+
+
+@admin.get("/users", response_model=list[UserOut])
+def admin_list_users(session: Session = Depends(get_session)) -> list[User]:
+    return list(session.exec(select(User).order_by(User.created_at)).all())
 
 
 @admin.get("/errors", response_model=list[ErrorLogOut])

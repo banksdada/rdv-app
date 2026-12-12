@@ -128,3 +128,73 @@ class TasterStatusUpdate(BaseModel):
         if v not in ("new", "contacted", "booked"):
             raise ValueError("invalid status")
         return v
+
+
+# --- Slice 2 account auth ---------------------------------------------------
+
+class RegisterIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=200)
+    role: str = "student"  # student | parent only (self-serve)
+
+    @field_validator("role")
+    @classmethod
+    def _role(cls, v: str) -> str:
+        if v not in ("student", "parent"):
+            raise ValueError("role must be student or parent")
+        return v
+
+    @field_validator("email")
+    @classmethod
+    def _email_deliverable(cls, v: str) -> str:
+        if settings.email_deliverability_check and not email_domain_deliverable(v):
+            raise ValueError("email domain does not exist or cannot receive mail")
+        return v
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=200)
+
+
+class AdminUserCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=200)
+    role: str = "tutor"
+
+    @field_validator("role")
+    @classmethod
+    def _role(cls, v: str) -> str:
+        if v not in ("student", "parent", "tutor", "admin"):
+            raise ValueError("invalid role")
+        return v
+
+
+class UserOut(BaseModel):
+    id: str
+    email: str
+    display_name: str
+    role: str
+    is_active: bool
+    created_at: datetime
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut
+
+
+class ForgotIn(BaseModel):
+    email: EmailStr
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=10)
+    password: str = Field(min_length=8, max_length=200)
+
+
+class LinkStudentIn(BaseModel):
+    student_email: EmailStr

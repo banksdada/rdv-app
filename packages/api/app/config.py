@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     admin_path: str = "/admin"
     # Optional TOTP second factor for admin calls (pyotp secret). Set in production.
     admin_totp_secret: str = ""
+    # Slice-2 account auth. In production AUTH_SECRET must be set or auth returns 503.
+    auth_secret: str = ""
+    access_token_hours: int = 24
+    reset_token_minutes: int = 60
     seed_on_startup: bool = False
     cors_origins: str = "http://localhost:3000"
     # Trust X-Forwarded-For (true behind Coolify/Traefik). Client IP drives rate limits.
