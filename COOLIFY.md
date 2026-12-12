@@ -1,6 +1,6 @@
 # Deploying the RDV rebuild on Coolify (quick-stack)
 
-Branch: `rebuild/quick-stack` — FastAPI + SQLModel + Postgres API, Next.js UI.
+Branch: `main` (repo: `banksdada/rdv-app`) — FastAPI + SQLModel + Postgres API, Next.js UI.
 The Base44 app on `main` stays live until the rebuild reaches parity.
 
 ## Create the resource
