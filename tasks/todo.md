@@ -16,9 +16,9 @@
 - [x] All tests pass, UI builds, auth flow proven by curl
 
 ## Slice 3 — Profile, bookings, dashboard v1
-- [ ] Student profile fields (subjects, year group, target grade)
-- [ ] Bookings/lessons CRUD (tutor confirms; family reads own)
-- [ ] Dashboard: welcome, subjects, upcoming lessons + Meet links, platform links (6 platforms, labelled as external sign-in)
+- [x] Student profile fields (subjects, year group, target grade)
+- [x] Bookings/lessons CRUD (tutor confirms; family reads own)
+- [x] Dashboard: welcome, subjects, upcoming lessons + Meet links, platform links (6 platforms, labelled as external sign-in)
 - **Acceptance:** tutor confirms a lesson → student/parent dashboard shows it with Meet link
 
 ## Slice 4 — Question bank, practice, progress
@@ -28,8 +28,8 @@
 - **Acceptance:** student completes a quiz → attempt saved → progress shows trend + weak topic
 
 ## Slice 5 — AI Study Assistant
-- [ ] Chat endpoint (RDV OpenAI key, hint-first curriculum prompt, follow-ups)
-- [ ] Per-user rate limit + daily spend cap; "AI-generated" labelling
+- [x] Chat endpoint (RDV OpenAI key, hint-first curriculum prompt, follow-ups)
+- [x] Per-user rate limit + daily spend cap; "AI-generated" labelling
 - **Acceptance:** signed-in student gets step-by-step help; limits trip at caps; anon gets 401
 
 ## Slice 6 — AI marking, flashcards, planner
@@ -39,6 +39,7 @@
 - **Acceptance:** photo marked with per-point feedback; flashcards reschedule on review; planner produces dated plan
 
 ## Slice 7 — Payments
+- [x] Bank-transfer checkout (order → bank details + reference → admin confirms) — done ahead of Stripe
 - [ ] Stripe checkout for shop orders; webhook verification; order records; parent payment history
 - **Acceptance:** test-mode purchase completes; order + payment visible to parent; bad webhook rejected
 

@@ -38,6 +38,14 @@ class Settings(BaseSettings):
     bank_sort_code: str = ""
     bank_account_name: str = ""
     bank_account_number: str = ""
+    # AI study assistant (OpenAI-compatible). Set AI_API_KEY on the server only;
+    # never commit a real key. Defaults target NVIDIA NIM; AI_BASE_URL/AI_MODEL
+    # repoint to OpenAI or another provider without code changes.
+    ai_api_key: str = ""
+    ai_base_url: str = "https://integrate.api.nvidia.com/v1"
+    ai_model: str = "minimaxai/minimax-m3.1-flash"  # verified live 2026-12-12; env-overridable
+    ai_per_user_per_minute: int = 10
+    ai_daily_cap: int = 500
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 

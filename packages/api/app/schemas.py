@@ -320,3 +320,14 @@ class BookingOut(BaseModel):
     attendance: str
     notes: str
     created_at: datetime
+
+
+# --- Slice 5: AI study assistant ----------------------------------------------
+
+class AiMessage(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class AiChatIn(BaseModel):
+    messages: list[AiMessage] = Field(min_length=1, max_length=20)

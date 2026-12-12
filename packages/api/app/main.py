@@ -8,11 +8,13 @@ from fastapi.responses import JSONResponse
 from sqlmodel import Session, select
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from . import ai as ai_module
 from .config import settings
 from .db import engine, get_session, init_db
 from .models import Booking, ErrorLog, Order, ParentStudentLink, PasswordResetToken, Product, SiteSetting, StudentProfile, TasterRequest, User, utcnow
 from .schemas import (
     AdminUserCreate,
+    AiChatIn,
     BookingCreate,
     BookingOut,
     BookingPatch,
@@ -90,7 +92,8 @@ class PublicPostRateLimitMiddleware(BaseHTTPMiddleware):
     """Item 1: per-IP rate limit + daily hard cap on public write endpoints."""
 
     async def dispatch(self, request: Request, call_next):
-        if request.method == "POST" and request.url.path.startswith("/api/") and not request.url.path.startswith("/api/auth/"):
+        # /api/auth/* and /api/ai/* have their own per-account limiters.
+        if request.method == "POST" and request.url.path.startswith("/api/") and not request.url.path.startswith(("/api/auth/", "/api/ai/")):
             from fastapi import HTTPException
 
             try:
@@ -360,6 +363,29 @@ def create_order(payload: OrderCreate, request: Request, session: Session = Depe
 @app.get("/api/orders/me", response_model=list[OrderOut])
 def my_orders(session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> list[Order]:
     return list(session.exec(select(Order).where(Order.user_id == user.id).order_by(Order.created_at.desc())).all())
+
+
+# --- Slice 5: AI study assistant ----------------------------------------------
+
+@app.post("/api/ai/chat")
+def ai_chat(payload: AiChatIn, session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> dict:
+    from fastapi import HTTPException
+
+    if not settings.ai_api_key:
+        raise HTTPException(status_code=503, detail="The AI Study Assistant is being set up. Please ask your tutor in your next lesson.")
+    blocked = ai_module.ai_limiter.check(user.id)
+    if blocked:
+        raise HTTPException(status_code=429, detail=blocked)
+    profile = session.get(StudentProfile, user.id)
+    messages = [m.model_dump() for m in payload.messages]
+    if profile and (profile.year_group or profile.subjects):
+        hint = f"Student context: year group {profile.year_group or 'unknown'}; subjects {', '.join(profile.subjects) or 'general'}."
+        messages = [{"role": "system", "content": hint}] + messages
+    try:
+        reply = ai_module.chat_reply(messages)
+    except Exception:
+        raise HTTPException(status_code=502, detail="The AI assistant is unavailable right now. Please try again in a few minutes.")
+    return {"reply": reply, "disclaimer": "AI-generated — check anything important with your tutor."}
 
 
 # --- Account auth (slice 2) ------------------------------------------------

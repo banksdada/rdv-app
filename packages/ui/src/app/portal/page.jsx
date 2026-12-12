@@ -139,6 +139,16 @@ export default function PortalPage() {
       </div>
       {problem && <p className="mt-4 text-sm text-destructive">{problem}</p>}
 
+      <div className="mt-10 rounded-[18px] border border-border bg-secondary/60 p-6">
+        <h2 className="font-heading text-xl">AI Study Assistant</h2>
+        <p className="mt-2 max-w-xl text-[15px] text-muted-foreground">
+          Stuck between lessons? Get step-by-step help and hints on any topic.
+        </p>
+        <a href="/portal/assistant" className="mt-4 inline-flex h-11 items-center rounded-full bg-primary px-6 text-sm font-medium text-primary-foreground">
+          Open the assistant
+        </a>
+      </div>
+
       {me.role === "parent" && (
         <section className="mt-12">
           <h2 className="text-2xl">Your children</h2>

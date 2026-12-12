@@ -32,6 +32,9 @@ services:
       ADMIN_PATH: ${ADMIN_PATH:-/admin}
       ADMIN_TOTP_SECRET: ${ADMIN_TOTP_SECRET:-}
       AUTH_SECRET: ${AUTH_SECRET:-}  # required in production for account logins (slice 2)
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-https://integrate.api.nvidia.com/v1}
+      AI_MODEL: ${AI_MODEL:-minimaxai/minimax-m3.1-flash}
       EMAIL_DELIVERABILITY_CHECK: ${EMAIL_DELIVERABILITY_CHECK:-true}
       # Demo products only. Keep false in production (see COOLIFY.md go-live list).
       SEED_ON_STARTUP: ${SEED_ON_STARTUP:-false}
