@@ -8,8 +8,8 @@ export const metadata = {
     "Revision guides, workbooks, mock exam packs and lesson bundles written by RDV Tutors' GCSE examiners.",
 };
 
-// Products change rarely; revalidate hourly instead of per-request.
-export const revalidate = 3600;
+// Load products on each request: the API is not running while the image builds.
+export const dynamic = "force-dynamic";
 
 export default async function ShopPage() {
   const products = await getProducts();
