@@ -75,6 +75,26 @@ In your registrar/DNS, point `rdvtutors.co.uk` (and `www`) to this Coolify serve
 (A/AAAA records per Coolify's domain screen). Coolify issues HTTPS automatically.
 Wait for DNS (usually minutes), then re-open the site and run step 3 checks again.
 
+## First production accounts (the demo logins do NOT exist in production)
+
+Production starts with zero accounts — by design. Create yours like this:
+
+1. **Students/parents:** they self-register at `/register` on the live site (use a real
+   email — production rejects undeliverable domains).
+2. **First admin:** in Coolify, open a terminal on the **api** service and run:
+
+```bash
+BOOTSTRAP_ADMIN_EMAIL=you@rdvtutors.co.uk BOOTSTRAP_ADMIN_PASSWORD='choose-a-strong-password' python -m app.bootstrap_admin
+```
+
+3. **Tutors / extra admins:** one API call with your admin token:
+
+```bash
+curl -X POST -H "Authorization: Bearer YOUR_ADMIN_API_TOKEN" -H "Content-Type: application/json" \
+  https://rdvtutors.co.uk/ADMIN_PATH/users \
+  -d '{"name":"Tutor Name","email":"tutor@rdvtutors.co.uk","password":"a-strong-password","role":"tutor"}'
+```
+
 ## Demo accounts (local preview only — never in production)
 
 Fill the portal with sample users and content:
