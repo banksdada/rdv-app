@@ -75,6 +75,25 @@ In your registrar/DNS, point `rdvtutors.co.uk` (and `www`) to this Coolify serve
 (A/AAAA records per Coolify's domain screen). Coolify issues HTTPS automatically.
 Wait for DNS (usually minutes), then re-open the site and run step 3 checks again.
 
+## Demo accounts (local preview only — never in production)
+
+Fill the portal with sample users and content:
+
+```bash
+cd packages/api && python -m app.seed_demo
+```
+
+| Role | Email | Password |
+|---|---|---|
+| Student | demo-student@example.com | demo-pass-123 |
+| Parent | demo-parent@example.com | demo-pass-123 |
+| Tutor | demo-tutor@example.com | demo-pass-123 |
+| Admin | demo-admin@example.com | demo-pass-123 |
+
+Includes a linked parent↔student, practice questions with attempts/progress,
+bookings (requested/confirmed/completed), flashcards, a planner, sample markings,
+enquiries and orders. Safe to re-run (no duplicates). Do not run this on production.
+
 ## If something goes wrong
 
 - **502 / site down:** check the ui service logs in Coolify; the error log page is at
