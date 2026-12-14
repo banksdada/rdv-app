@@ -53,6 +53,7 @@ def _make_token(user: User, token_type: str, delta: timedelta) -> str:
         "sub": user.id,
         "email": user.email,
         "role": user.role,
+        "ver": getattr(user, "token_version", 0),
         "type": token_type,
         "iat": now,
         "exp": now + delta,
@@ -87,7 +88,7 @@ def get_current_user(authorization: str | None = Header(default=None), session: 
         raise HTTPException(status_code=401, detail="Not logged in")
     payload = decode_token(authorization[7:], "access")
     user = session.get(User, payload["sub"])
-    if not user or not user.is_active:
+    if not user or not user.is_active or payload.get("ver", 0) != getattr(user, "token_version", 0):
         raise HTTPException(status_code=401, detail="Not logged in")
     return user
 

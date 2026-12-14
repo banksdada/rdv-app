@@ -26,8 +26,10 @@ Coolify → your resource → **Environment**. Invent long random values where m
 | `BANK_SORT_CODE` / `BANK_ACCOUNT_NAME` / `BANK_ACCOUNT_NUMBER` | optional — shown to customers after ordering |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | optional — leave blank; bank transfer works without |
 | `CORS_ORIGINS` | `https://rdvtutors.co.uk` |
-| `PUBLIC_URL` | the website address, used in password-reset emails (blank = first `CORS_ORIGINS` entry) |
 | `SEED_ON_STARTUP` | `false` (leave as is — no demo products) |
+| `PUBLIC_URL` | `https://rdvtutors.co.uk` (used in reset-email links) |
+| `ADMIN_NOTIFY_EMAIL` | inbox that gets an email for every new website enquiry |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | your mail provider's settings — needed for password-reset and reminder emails. Test in the api terminal: `python -m app.mailtest you@your-email.com` |
 
 SMTP email variables (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`)
 are only needed for reminder/reset emails — add them when ready (see `SECURITY.md`).

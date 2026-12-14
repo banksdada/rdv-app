@@ -12,6 +12,19 @@ def init_db() -> None:
     from . import models  # noqa: F401  (register tables)
 
     SQLModel.metadata.create_all(engine)
+    _ensure_user_token_version()
+
+
+def _ensure_user_token_version() -> None:
+    """Add users.token_version to pre-existing databases (create_all never alters)."""
+    from sqlalchemy import inspect, text
+
+    if "users" not in inspect(engine).get_table_names():
+        return
+    columns = {c["name"] for c in inspect(engine).get_columns("users")}
+    if "token_version" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0"))
 
 
 def get_session() -> Generator[Session, None, None]:

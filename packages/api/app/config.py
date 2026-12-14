@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     max_upload_mb: int = 10
     # Shared secret for the reminder scheduler (Coolify cron -> internal endpoint).
     cron_secret: str = ""
+    # Where new-enquiry alerts are emailed (empty = no alert; screen still works).
+    admin_notify_email: str = ""
     # Stripe (optional; bank transfer works without it). Server-side only.
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""

@@ -190,6 +190,15 @@ def list_products(
 
 # --- Public enquiry intake -------------------------------------------------
 
+def _log_background_failure(session: Session, path: str, detail: str) -> None:
+    """Record a non-fatal background failure (e.g. email send) in the admin error log."""
+    try:
+        session.add(ErrorLog(method="SYSTEM", path=path, status_code=502, user_label="system", detail=detail[:500], trace=""))
+        session.commit()
+    except Exception:
+        session.rollback()
+
+
 @app.post("/api/taster-requests", response_model=TasterOut, status_code=201)
 def create_taster_request(
     payload: TasterCreate, request: Request, session: Session = Depends(get_session)
@@ -216,6 +225,21 @@ def create_taster_request(
     session.add(enquiry)
     session.commit()
     session.refresh(enquiry)
+    if settings.admin_notify_email:
+        try:
+            from .mailer import send_email
+
+            send_email(
+                session, settings.admin_notify_email,
+                "New website enquiry — RDV Tutors",
+                f"New enquiry from {enquiry.name} ({enquiry.email})\n"
+                f"Type: {enquiry.enquiry_type}\nStudent: {enquiry.student_name or '—'} · {enquiry.year_group or '—'} · {', '.join(enquiry.subjects or [])}\n"
+                f"Model: {enquiry.tuition_model or '—'} · Availability: {', '.join(enquiry.availability or [])}\n"
+                + (f"Notes: {enquiry.learning_needs}\n" if enquiry.learning_needs else "")
+                + "See it in the Admin dashboard → Website enquiries.",
+            )
+        except Exception as exc:
+            _log_background_failure(session, "/api/taster-requests", f"enquiry notification email failed: {type(exc).__name__}")
     return enquiry
 
 
@@ -1005,6 +1029,7 @@ def change_password(payload: ChangePasswordIn, request: Request, session: Sessio
         raise HTTPException(status_code=400, detail="Current password is incorrect")
     login_guard.record_success(user.email, ip)
     user.password_hash = hash_password(payload.new_password)
+    user.token_version = getattr(user, "token_version", 0) + 1
     user.updated_at = utcnow()
     session.add(user)
     session.commit()
@@ -1029,8 +1054,10 @@ def forgot_password(payload: ForgotIn, request: Request, session: Session = Depe
             from .mailer import MailNotConfigured, send_email
 
             send_email(session, email, "Reset your RDV Tutors password", f"Use this link within {settings.reset_token_minutes} minutes: {settings.site_url}/reset-password?token={token}")
-        except Exception:
-            pass  # mail not configured yet (slice 9): token row exists, nothing leaks to caller
+        except Exception as exc:
+            # Caller still gets the generic response (no account enumeration),
+            # but the failure is visible to admins in the error log.
+            _log_background_failure(session, "/api/auth/forgot-password", f"reset email not sent: {type(exc).__name__}")
     return {"sent": True}  # always generic: no account enumeration
 
 
@@ -1046,6 +1073,7 @@ def reset_password(payload: ResetIn, session: Session = Depends(get_session)) ->
     if not user:
         raise HTTPException(status_code=401, detail="Reset link is invalid or expired")
     user.password_hash = hash_password(payload.password)
+    user.token_version = getattr(user, "token_version", 0) + 1
     user.updated_at = utcnow()
     row.used_at = utcnow()
     session.add(user)

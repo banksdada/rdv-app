@@ -40,6 +40,7 @@ class User(SQLModel, table=True):
     display_name: str = ""
     role: str = Field(default="student", index=True)  # student | parent | tutor | admin
     is_active: bool = Field(default=True)
+    token_version: int = 0  # bumped on password change/reset: kills other sessions
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 

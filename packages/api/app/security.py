@@ -93,7 +93,7 @@ def _is_admin_jwt(authorization: str | None) -> bool:
             return False
         with _Session(_engine) as session:
             user = session.get(_User, payload["sub"])
-            return bool(user and user.is_active and user.role == "admin")
+            return bool(user and user.is_active and user.role == "admin" and payload.get("ver", 0) == getattr(user, "token_version", 0))
     except Exception:
         return False
 
