@@ -112,3 +112,31 @@ def test_reset_email_failure_is_logged_not_silent(monkeypatch):
     with Session(engine) as s:
         rows = s.exec(select(ErrorLog).where(ErrorLog.path == "/api/auth/forgot-password")).all()
     assert any("reset email not sent" in row.detail for row in rows)
+
+
+def test_smtp_error_diagnosis():
+    import smtplib
+
+    from app.mailer import describe_smtp_error
+
+    exc = smtplib.SMTPRecipientsRefused({"bankoledada@gmail.com": (530, b"Authentication required")})
+    msg = describe_smtp_error(exc)
+    assert "530" in msg and "SMTP_USER" in msg
+
+    exc2 = smtplib.SMTPAuthenticationError(535, b"5.7.8 Bad credentials")
+    msg2 = describe_smtp_error(exc2)
+    assert "535" in msg2 and "App Password" in msg2
+
+
+def test_smtp_user_without_password_is_clear_error(monkeypatch):
+    from app.mailer import MailNotConfigured, send_email
+
+    monkeypatch.setattr(settings, "smtp_host", "smtp.gmail.com")
+    monkeypatch.setattr(settings, "smtp_user", "someone@gmail.com")
+    monkeypatch.setattr(settings, "smtp_password", "")
+    with Session(engine) as s:
+        try:
+            send_email(s, "x@example.com", "t", "b")
+            raise AssertionError("expected MailNotConfigured")
+        except MailNotConfigured as exc:
+            assert "SMTP_PASSWORD is empty" in str(exc)

@@ -5,7 +5,7 @@ import sys
 from sqlmodel import Session
 
 from .db import engine, init_db
-from .mailer import MailNotConfigured, SuppressedAddress, send_email
+from .mailer import MailNotConfigured, SuppressedAddress, describe_smtp_error, send_email
 
 
 def main() -> int:
@@ -26,6 +26,9 @@ def main() -> int:
             return 1
         except SuppressedAddress:
             print(f"{sys.argv[1]} is on the suppression list and was not emailed")
+            return 1
+        except Exception as exc:
+            print(describe_smtp_error(exc))
             return 1
     print(f"sent to {sys.argv[1]}")
     return 0
