@@ -30,6 +30,7 @@ from .schemas import (
     BookingCreate,
     BookingOut,
     BookingPatch,
+    ChangePasswordIn,
     ProfileIn,
     ProfileOut,
     ErrorLogOut,
@@ -282,8 +283,12 @@ def create_booking(payload: BookingCreate, session: Session = Depends(get_sessio
 
 @app.get("/api/bookings/mine")
 def my_bookings(session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> list[dict]:
-    if user.role in ("tutor", "admin"):
-        stmt = select(Booking).where((Booking.tutor_id == user.id) | (Booking.requested_by == user.id))
+    if user.role == "admin":
+        stmt = select(Booking)
+    elif user.role == "tutor":
+        # Families do not pick a tutor, so unclaimed requests are open to every tutor.
+        unclaimed = Booking.tutor_id.is_(None) & (Booking.status == "requested")
+        stmt = select(Booking).where((Booking.tutor_id == user.id) | (Booking.requested_by == user.id) | unclaimed)
     elif user.role == "parent":
         stmt = select(Booking).where(Booking.student_id.in_(_linked_student_ids(session, user.id) or {""}))
     else:
@@ -302,6 +307,8 @@ def patch_booking(booking_id: str, payload: BookingPatch, session: Session = Dep
     is_staff = user.role in ("tutor", "admin")
     is_family = booking.student_id == user.id or booking.student_id in _linked_student_ids(session, user.id)
     if is_staff:
+        if payload.status == "confirmed" and not booking.tutor_id and user.role == "tutor":
+            booking.tutor_id = user.id
         if payload.status is not None:
             booking.status = payload.status
         if payload.meeting_link is not None:
@@ -320,6 +327,28 @@ def patch_booking(booking_id: str, payload: BookingPatch, session: Session = Dep
     session.commit()
     session.refresh(booking)
     return _booking_out(session, booking)
+
+
+# --- Enquiries (signed-in admin) -------------------------------------------
+
+@app.get("/api/enquiries", response_model=list[TasterOut])
+def list_enquiries(session: Session = Depends(get_session), user: User = Depends(require_roles("admin"))) -> list[TasterRequest]:
+    return list(session.exec(select(TasterRequest).order_by(TasterRequest.created_at.desc())).all())
+
+
+@app.patch("/api/enquiries/{enquiry_id}", response_model=TasterOut)
+def update_enquiry(enquiry_id: str, payload: TasterStatusUpdate, session: Session = Depends(get_session), user: User = Depends(require_roles("admin"))) -> TasterRequest:
+    from fastapi import HTTPException
+
+    enquiry = session.get(TasterRequest, enquiry_id)
+    if not enquiry:
+        raise HTTPException(status_code=404, detail="Enquiry not found")
+    enquiry.status = payload.status
+    enquiry.updated_at = utcnow()
+    session.add(enquiry)
+    session.commit()
+    session.refresh(enquiry)
+    return enquiry
 
 
 # --- Slice 4: question bank, practice, progress --------------------------------
@@ -888,6 +917,25 @@ def me(user: User = Depends(get_current_user)) -> UserOut:
     return _user_out(user)
 
 
+@app.post("/api/auth/change-password")
+def change_password(payload: ChangePasswordIn, request: Request, session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> dict:
+    from fastapi import HTTPException
+
+    ip = client_ip(request)
+    if login_guard.is_locked(user.email, ip):
+        raise HTTPException(status_code=429, detail="Too many failed attempts. Try again later.")
+    if not verify_password(payload.current_password, user.password_hash):
+        login_guard.record_failure(user.email, ip)
+        # 400, not 401: the session is still valid.
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    login_guard.record_success(user.email, ip)
+    user.password_hash = hash_password(payload.new_password)
+    user.updated_at = utcnow()
+    session.add(user)
+    session.commit()
+    return {"changed": True}
+
+
 @app.post("/api/auth/forgot-password")
 def forgot_password(payload: ForgotIn, request: Request, session: Session = Depends(get_session)) -> dict:
     limiter.check_public_post(client_ip(request))
@@ -905,7 +953,7 @@ def forgot_password(payload: ForgotIn, request: Request, session: Session = Depe
         try:
             from .mailer import MailNotConfigured, send_email
 
-            send_email(session, email, "Reset your RDV Tutors password", f"Use this link within {settings.reset_token_minutes} minutes: /reset-password?token={token}")
+            send_email(session, email, "Reset your RDV Tutors password", f"Use this link within {settings.reset_token_minutes} minutes: {settings.site_url}/reset-password?token={token}")
         except Exception:
             pass  # mail not configured yet (slice 9): token row exists, nothing leaks to caller
     return {"sent": True}  # always generic: no account enumeration

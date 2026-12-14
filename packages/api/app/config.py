@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     access_token_hours: int = 24
     reset_token_minutes: int = 60
     seed_on_startup: bool = False
+    # Public website address, used for links in emails. Empty = first CORS origin.
+    public_url: str = ""
     cors_origins: str = "http://localhost:3000"
     # Trust X-Forwarded-For (true behind Coolify/Traefik). Client IP drives rate limits.
     trust_proxy_headers: bool = True
@@ -56,6 +58,10 @@ class Settings(BaseSettings):
     stripe_webhook_secret: str = ""
 
     model_config = {"env_file": ".env", "extra": "ignore"}
+
+    @property
+    def site_url(self) -> str:
+        return (self.public_url or self.cors_origins.split(",")[0]).strip().rstrip("/")
 
     @property
     def admin_prefix(self) -> str:
