@@ -43,6 +43,7 @@ services:
       # Demo products only. Keep false in production (see COOLIFY.md go-live list).
       SEED_ON_STARTUP: ${SEED_ON_STARTUP:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      PUBLIC_URL: ${PUBLIC_URL:-}  # website address used in password-reset emails
     depends_on:
       db:
         condition: service_healthy

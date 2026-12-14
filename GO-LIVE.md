@@ -26,6 +26,7 @@ Coolify → your resource → **Environment**. Invent long random values where m
 | `BANK_SORT_CODE` / `BANK_ACCOUNT_NAME` / `BANK_ACCOUNT_NUMBER` | optional — shown to customers after ordering |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | optional — leave blank; bank transfer works without |
 | `CORS_ORIGINS` | `https://rdvtutors.co.uk` |
+| `PUBLIC_URL` | the website address, used in password-reset emails (blank = first `CORS_ORIGINS` entry) |
 | `SEED_ON_STARTUP` | `false` (leave as is — no demo products) |
 
 SMTP email variables (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`)

@@ -135,7 +135,12 @@ export default function PortalPage() {
           <h1 className="mt-3 text-4xl">Welcome, {me.display_name.split(" ")[0]}</h1>
           <p className="mt-2 text-[15px] text-muted-foreground">{me.role} · {me.email}</p>
         </div>
-        <Button variant="outline" className="rounded-full" onClick={logout}>Sign out</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" className="rounded-full">
+            <a href="/portal/password">Change password</a>
+          </Button>
+          <Button variant="outline" className="rounded-full" onClick={logout}>Sign out</Button>
+        </div>
       </div>
       {problem && <p className="mt-4 text-sm text-destructive">{problem}</p>}
 
@@ -269,6 +274,7 @@ export default function PortalPage() {
 
       <section className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[
+          ...(me.role === "admin" ? [["/portal/enquiries", "Website enquiries", "New families who have asked about tuition."]] : []),
           ["/portal/practice", "Practice questions", "Exam-style questions with instant feedback."],
           ["/portal/progress", "My progress", "Your scores, trends and weak topics."],
           ["/portal/assistant", "AI Study Assistant", "Step-by-step help between lessons."],
