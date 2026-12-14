@@ -194,6 +194,20 @@ class AnswerMark(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow, index=True)
 
 
+class LearningResource(SQLModel, table=True):
+    __tablename__ = "learning_resources"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    title: str = Field(index=True)
+    subject: str = Field(default="", index=True)
+    level: str = ""
+    description: str = ""
+    file_name: str = ""      # stored upload name (empty for link-only resources)
+    url: str = ""            # external link alternative
+    uploaded_by: str = Field(foreign_key="users.id", index=True)
+    created_at: datetime = Field(default_factory=utcnow, index=True)
+
+
 class ErrorLog(SQLModel, table=True):
     __tablename__ = "error_logs"
 

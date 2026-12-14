@@ -275,6 +275,7 @@ export default function PortalPage() {
       <section className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[
           ...(me.role === "admin" ? [["/portal/enquiries", "Website enquiries", "New families who have asked about tuition."]] : []),
+          ...(me.role === "admin" ? [["/portal/admin", "Admin dashboard", "Lessons, enquiries, users, shop, orders and site settings."]] : []),
           ["/portal/practice", "Practice questions", "Exam-style questions with instant feedback."],
           ["/portal/progress", "My progress", "Your scores, trends and weak topics."],
           ["/portal/assistant", "AI Study Assistant", "Step-by-step help between lessons."],

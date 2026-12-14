@@ -4,14 +4,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, Depends, FastAPI, File, Form, Header, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlmodel import Session, select
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from . import ai as ai_module
 from .config import settings
 from .db import engine, get_session, init_db
-from .models import AnswerMark, Attempt, Booking, ErrorLog, Flashcard, Order, Question, RevisionPlan, new_id, ParentStudentLink, PasswordResetToken, Product, SiteSetting, StudentProfile, TasterRequest, User, utcnow
+from .models import AnswerMark, Attempt, LearningResource, Booking, ErrorLog, Flashcard, Order, Question, RevisionPlan, new_id, ParentStudentLink, PasswordResetToken, Product, SiteSetting, StudentProfile, TasterRequest, User, utcnow
 from .schemas import (
     AdminUserCreate,
     FlashcardCreate,
@@ -781,6 +781,81 @@ async def stripe_webhook(request: Request, session: Session = Depends(get_sessio
             session.add(order)
             session.commit()
     return {"received": True}
+
+
+# --- Learning resources (uploads) ----------------------------------------------
+
+@app.post("/api/resources", status_code=201)
+async def create_resource(
+    title: str = Form(...),
+    subject: str = Form(default=""),
+    level: str = Form(default=""),
+    description: str = Form(default=""),
+    url: str = Form(default=""),
+    file: UploadFile | None = File(default=None),
+    session: Session = Depends(get_session),
+    user: User = Depends(require_roles("tutor", "admin")),
+) -> dict:
+    import pathlib as _pl
+    from fastapi import HTTPException
+
+    stored_name = ""
+    if file is not None and file.filename:
+        if file.content_type not in MARKING_EXTENSIONS and not (file.filename or "").lower().endswith((".pdf", ".doc", ".docx", ".txt")):
+            raise HTTPException(status_code=422, detail="Unsupported file type")
+        data = await file.read()
+        if len(data) > settings.max_upload_mb * 1024 * 1024:
+            raise HTTPException(status_code=422, detail=f"File too large (max {settings.max_upload_mb}MB)")
+        suffix = _pl.Path(file.filename).suffix.lower() or ".bin"
+        stored_name = f"{new_id()}{suffix}"
+        upload_dir = _pl.Path(settings.upload_dir) / "resources"
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        (upload_dir / stored_name).write_bytes(data)
+    elif not url:
+        raise HTTPException(status_code=422, detail="Attach a file or give a link (url)")
+    resource = LearningResource(title=title, subject=subject, level=level, description=description,
+                                  file_name=stored_name, url=url, uploaded_by=user.id)
+    session.add(resource)
+    session.commit()
+    session.refresh(resource)
+    return {"id": resource.id, "title": resource.title, "subject": resource.subject, "level": resource.level,
+            "description": resource.description, "url": resource.url, "has_file": bool(resource.file_name),
+            "created_at": resource.created_at}
+
+
+@app.get("/api/resources")
+def list_resources(session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> list[dict]:
+    rows = list(session.exec(select(LearningResource).order_by(LearningResource.created_at.desc()).limit(200)).all())
+    return [{"id": r.id, "title": r.title, "subject": r.subject, "level": r.level, "description": r.description,
+             "url": r.url, "has_file": bool(r.file_name), "created_at": r.created_at} for r in rows]
+
+
+@app.get("/api/resources/{resource_id}/download")
+def download_resource(resource_id: str, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+    import pathlib as _pl
+    from fastapi import HTTPException
+
+    resource = session.get(LearningResource, resource_id)
+    if not resource or not resource.file_name:
+        raise HTTPException(status_code=404, detail="Resource file not found")
+    path = _pl.Path(settings.upload_dir) / "resources" / _pl.Path(resource.file_name).name
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Resource file not found")
+    return FileResponse(path, filename=resource.file_name)
+
+
+@app.delete("/api/resources/{resource_id}", status_code=204)
+def delete_resource(resource_id: str, session: Session = Depends(get_session), user: User = Depends(get_current_user)) -> None:
+    import pathlib as _pl
+    from fastapi import HTTPException
+
+    resource = session.get(LearningResource, resource_id)
+    if not resource or not (user.role == "admin" or resource.uploaded_by == user.id):
+        raise HTTPException(status_code=404, detail="Resource not found")
+    session.delete(resource)
+    session.commit()
+    if resource.file_name:
+        (_pl.Path(settings.upload_dir) / "resources" / _pl.Path(resource.file_name).name).unlink(missing_ok=True)
 
 
 # --- Orders: bank transfer now, Stripe later (slice 7) ----------------------

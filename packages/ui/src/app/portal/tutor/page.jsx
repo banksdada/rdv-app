@@ -19,6 +19,7 @@ export default function TutorPage() {
   const [bookings, setBookings] = useState([]);
   const [markings, setMarkings] = useState([]);
   const [links, setLinks] = useState({});
+  const [attendance, setAttendance] = useState({});
   const [notes, setNotes] = useState({});
   const [q, setQ] = useState({ subject: "Maths", level: "GCSE", topic: "", type: "mcq", prompt: "", options: "", answer: "", explanation: "" });
   const [problem, setProblem] = useState("");
@@ -135,6 +136,32 @@ export default function TutorPage() {
           </ul>
         ) : (
           <p className="mt-3 text-muted-foreground">Nothing waiting — new requests appear here.</p>
+        )}
+      </section>
+
+      <section className="mt-12">
+        <h2 className="text-2xl">Lessons &amp; attendance</h2>
+        {bookings.filter((b) => ["confirmed", "completed"].includes(b.status)).length ? (
+          <ul className="mt-4 space-y-3">
+            {bookings.filter((b) => ["confirmed", "completed"].includes(b.status)).map((b) => (
+              <li key={b.id} className="rounded-[14px] border border-border bg-card px-5 py-4 text-[15px]">
+                <p><strong>{b.subject}</strong> · {fmtDateTime(b.starts_at)} · for {b.student_name} <span className="text-muted-foreground">({b.status}{b.attendance ? ` · ${b.attendance}` : ""})</span></p>
+                <div className="mt-3 flex gap-2">
+                  <select value={attendance[b.id] ?? b.attendance ?? ""} onChange={(e) => setAttendance((a) => ({ ...a, [b.id]: e.target.value }))} className="h-10 rounded-lg border border-input bg-background px-3 text-sm">
+                    <option value="">Attendance…</option>
+                    <option value="attended">Attended</option>
+                    <option value="late">Late</option>
+                    <option value="absent">Absent</option>
+                  </select>
+                  <Button variant="outline" className="h-10 rounded-full px-5" onClick={() => act(() => apiFetch(`/api/bookings/${b.id}`, { method: "PATCH", token: getToken(), body: { attendance: attendance[b.id] || b.attendance, status: "completed" } }), "Attendance saved.")}>
+                    Save attendance
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 text-muted-foreground">No confirmed lessons yet.</p>
         )}
       </section>
 

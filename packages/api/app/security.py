@@ -78,8 +78,30 @@ class AdminGuard:
 admin_guard = AdminGuard()
 
 
+def _is_admin_jwt(authorization: str | None) -> bool:
+    """A logged-in admin account (slice 8) also satisfies admin endpoints."""
+    if not authorization or not authorization.startswith("Bearer "):
+        return False
+    try:
+        from .auth import decode_token
+        from .db import engine as _engine
+        from .models import User as _User
+        from sqlmodel import Session as _Session
+
+        payload = decode_token(authorization[7:], "access")
+        if payload.get("role") != "admin":
+            return False
+        with _Session(_engine) as session:
+            user = session.get(_User, payload["sub"])
+            return bool(user and user.is_active and user.role == "admin")
+    except Exception:
+        return False
+
+
 def require_admin(request: Request, authorization: str | None = Header(default=None),
                   x_admin_totp: str | None = Header(default=None, alias="X-Admin-TOTP")) -> None:
+    if _is_admin_jwt(authorization):
+        return
     if not settings.admin_api_token:
         raise HTTPException(status_code=503, detail="Admin API is not configured")
     ip = client_ip(request)
