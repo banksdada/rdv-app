@@ -214,6 +214,11 @@ export default function PortalPage() {
                         Join lesson
                       </a>
                     )}
+                    {b.status === "confirmed" && b.whiteboard_link && (
+                      <a href={b.whiteboard_link} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-full border border-border px-4 text-sm font-medium">
+                        Join whiteboard
+                      </a>
+                    )}
                     {b.status === "requested" && (
                       <Button variant="outline" className="h-9 rounded-full px-4" onClick={() => cancelLesson(b.id)}>Cancel request</Button>
                     )}

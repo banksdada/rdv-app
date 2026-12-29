@@ -109,6 +109,7 @@ class Booking(SQLModel, table=True):
     starts_at: datetime = Field(index=True)
     duration_minutes: int = 60
     meeting_link: str = ""
+    whiteboard_link: str = ""
     status: str = Field(default="requested", index=True)  # requested | confirmed | completed | cancelled
     attendance: str = ""  # attended | late | absent
     reminder_sent_at: datetime | None = None

@@ -125,3 +125,17 @@ enquiries and orders. Safe to re-run (no duplicates). Do not run this on product
 - **First Docker build fails:** that's the one step never tested from the dev machine —
   read the build log; it usually names the exact line. Database volume `pgdata` keeps
   your data across redeploys.
+
+## Whiteboard (Excalidraw) for live problem-solving
+
+Tutors start a shared board from **Tutor dashboard → Confirmed lessons → Start whiteboard**;
+families see **Join whiteboard** on the lesson. Boards are end-to-end encrypted and not stored.
+
+1. Deploy Excalidraw (`excalidraw/excalidraw`) on its own domain, e.g. `https://board.example.com`.
+2. For live drawing together, also deploy `excalidraw/excalidraw-room` (port `3002`) on its own domain,
+   e.g. `https://room.example.com`, with `CORS_ORIGIN` set to the board's address.
+3. The standard board image points at Excalidraw's public sync server. To use your own room server,
+   give the board service `ROOM_URL=https://room.example.com` and the start command in `docker-compose.yml`
+   (the `whiteboard` service), which swaps the address at start-up.
+4. On the **api** service set `WHITEBOARD_URL=https://board.example.com` (no trailing slash) and redeploy.
+   Leave it blank to switch whiteboards off.
