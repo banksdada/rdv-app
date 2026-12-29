@@ -37,6 +37,7 @@ services:
       AI_MODEL: ${AI_MODEL:-minimaxai/minimax-m3.1-flash}
       AI_VISION_MODEL: ${AI_VISION_MODEL:-nvidia/nemotron-3-nano-omni-30b-a3b-reasoning}
       CRON_SECRET: ${CRON_SECRET:-}
+      WHITEBOARD_URL: ${WHITEBOARD_URL:-}  # public address of the whiteboard service
       PUBLIC_URL: ${PUBLIC_URL:-}
       ADMIN_NOTIFY_EMAIL: ${ADMIN_NOTIFY_EMAIL:-}
       SMTP_HOST: ${SMTP_HOST:-}
@@ -77,6 +78,30 @@ services:
         condition: service_healthy
     ports:
       - "${UI_PORT:-3000}:3000"
+
+  # Whiteboard (Excalidraw) for live problem-solving sessions. Give `whiteboard`
+  # its own domain (port 80) and `whiteboard-room` its own domain (port 3002).
+  # Boards are end-to-end encrypted and are never stored on the server.
+  whiteboard:
+    image: excalidraw/excalidraw:latest
+    restart: unless-stopped
+    environment:
+      # The published image has Excalidraw's public sync server baked in; swap it for ours at start-up.
+      ROOM_URL: ${WHITEBOARD_ROOM_URL:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -n "$$ROOM_URL" ]; then
+          find /usr/share/nginx/html -type f -name '*.js' -exec sed -i "s|https://oss-collab.excalidraw.com|$$ROOM_URL|g" {} +
+        fi
+        exec nginx -g 'daemon off;'
+
+  whiteboard-room:
+    image: excalidraw/excalidraw-room:latest
+    restart: unless-stopped
+    environment:
+      PORT: "3002"
+      CORS_ORIGIN: ${WHITEBOARD_URL:-}
 
 volumes:
   pgdata:

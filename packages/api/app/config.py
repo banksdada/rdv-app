@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     seed_on_startup: bool = False
     # Public website address, used for links in emails. Empty = first CORS origin.
     public_url: str = ""
+    # Address of the self-hosted Excalidraw board (empty = whiteboards switched off).
+    whiteboard_url: str = ""
     cors_origins: str = "http://localhost:3000"
     # Trust X-Forwarded-For (true behind Coolify/Traefik). Client IP drives rate limits.
     trust_proxy_headers: bool = True

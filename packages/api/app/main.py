@@ -257,6 +257,7 @@ def _booking_out(session: Session, booking: Booking) -> dict:
         "tutor_id": booking.tutor_id, "type": booking.type, "subject": booking.subject,
         "starts_at": booking.starts_at, "duration_minutes": booking.duration_minutes,
         "meeting_link": booking.meeting_link, "status": booking.status,
+        "whiteboard_link": booking.whiteboard_link if booking.status == "confirmed" else "",
         "attendance": booking.attendance, "notes": booking.notes, "created_at": booking.created_at,
     }
 
@@ -373,6 +374,39 @@ def update_enquiry(enquiry_id: str, payload: TasterStatusUpdate, session: Sessio
     session.commit()
     session.refresh(enquiry)
     return enquiry
+
+
+@app.post("/api/bookings/{booking_id}/whiteboard")
+def start_whiteboard(booking_id: str, session: Session = Depends(get_session), user: User = Depends(require_roles("tutor", "admin"))) -> dict:
+    """Create (once) the shared Excalidraw room for a confirmed lesson.
+
+    The link is built the way Excalidraw builds its own: a random room id plus a
+    random encryption key after the #, which the board server never sees.
+    """
+    import base64
+    import secrets
+
+    from fastapi import HTTPException
+
+    booking = session.get(Booking, booking_id)
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    if user.role == "tutor" and booking.tutor_id != user.id:
+        raise HTTPException(status_code=403, detail="Only the lesson's tutor can start its whiteboard")
+    if booking.status != "confirmed":
+        raise HTTPException(status_code=409, detail="Confirm the lesson before starting a whiteboard")
+    board = settings.whiteboard_url.strip().rstrip("/")
+    if not board:
+        raise HTTPException(status_code=503, detail="The whiteboard is not set up yet")
+    if not booking.whiteboard_link:
+        room_id = secrets.token_hex(10)
+        key = base64.urlsafe_b64encode(secrets.token_bytes(16)).decode().rstrip("=")
+        booking.whiteboard_link = f"{board}/#room={room_id},{key}"
+        booking.updated_at = utcnow()
+        session.add(booking)
+        session.commit()
+        session.refresh(booking)
+    return _booking_out(session, booking)
 
 
 # --- Slice 4: question bank, practice, progress --------------------------------

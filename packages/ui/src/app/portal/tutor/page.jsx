@@ -102,6 +102,21 @@ export default function TutorPage() {
   }
 
   const requested = bookings.filter((b) => b.status === "requested");
+  const confirmed = bookings.filter((b) => b.status === "confirmed");
+
+  async function openWhiteboard(b) {
+    // Open the tab first so the browser does not block it as a pop-up.
+    const tab = window.open("", "_blank");
+    setProblem("");
+    try {
+      const saved = await apiFetch(`/api/bookings/${b.id}/whiteboard`, { method: "POST", token: getToken() });
+      setBookings((all) => all.map((x) => (x.id === b.id ? saved : x)));
+      if (tab) tab.location.href = saved.whiteboard_link;
+    } catch (e) {
+      if (tab) tab.close();
+      setProblem(e.message);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-5xl px-5 py-14 md:py-20">
@@ -162,6 +177,33 @@ export default function TutorPage() {
           </ul>
         ) : (
           <p className="mt-3 text-muted-foreground">No confirmed lessons yet.</p>
+        )}
+      </section>
+
+      <section className="mt-12">
+        <h2 className="text-2xl">Confirmed lessons ({confirmed.length})</h2>
+        {confirmed.length ? (
+          <ul className="mt-4 space-y-3">
+            {confirmed.map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-border bg-card px-5 py-4 text-[15px]">
+                <span>
+                  <strong>{b.subject}</strong> · {fmtDateTime(b.starts_at)} · {b.duration_minutes} min · {b.student_name}
+                </span>
+                <span className="flex flex-wrap gap-2">
+                  {b.meeting_link && (
+                    <a href={b.meeting_link} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground">
+                      Join lesson
+                    </a>
+                  )}
+                  <Button variant="outline" className="h-10 rounded-full px-5" onClick={() => openWhiteboard(b)}>
+                    {b.whiteboard_link ? "Open whiteboard" : "Start whiteboard"}
+                  </Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 text-muted-foreground">Confirmed lessons appear here, with a button to start a shared whiteboard.</p>
         )}
       </section>
 
